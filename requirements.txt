@@ -1,0 +1,9 @@
+# RNA secondary structure
+ViennaRNA>=2.5        # >=2.5 required: multi-strand "a&b&c" fold_compound
+rnapolis>=0.20        # mmCIF -> base pairs (primary); barnaba is the fallback
+# sequence handling
+biopython>=1.81
+# analysis / plotting
+numpy>=1.24
+pandas>=2.0
+matplotlib>=3.7

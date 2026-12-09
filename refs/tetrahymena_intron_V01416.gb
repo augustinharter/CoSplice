@@ -1,0 +1,48 @@
+LOCUS       V01416                   517 bp    DNA     linear   INV 09-SEP-2004
+DEFINITION  Fragments of a Tetrahymena gene for 26s rRNA (with intron).
+ACCESSION   V01416 J01235
+VERSION     V01416.1
+KEYWORDS    26S ribosomal RNA; ribosomal RNA.
+SOURCE      Tetrahymena thermophila
+  ORGANISM  Tetrahymena thermophila
+            Eukaryota; Sar; Alveolata; Ciliophora; Intramacronucleata;
+            Oligohymenophorea; Hymenostomatida; Tetrahymenina; Tetrahymenidae;
+            Tetrahymena.
+REFERENCE   1  (bases 1 to 517)
+  AUTHORS   Kan,N.C. and Gall,J.G.
+  TITLE     The intervening sequence of the ribosomal RNA gene is highly
+            conserved between two Tetrahymena species
+  JOURNAL   Nucleic Acids Res. 10 (9), 2809-2822 (1982)
+   PUBMED   6285310
+REFERENCE   2
+  AUTHORS   Pyle,A.M., Murphy,F.L. and Cech,T.R.
+  TITLE     RNA substrate binding site in the catalytic core of the Tetrahymena
+            ribozyme
+  JOURNAL   Nature 358 (6382), 123-128 (1992)
+   PUBMED   1377367
+COMMENT     On Sep 27, 2004 this sequence version replaced J01235.1.
+FEATURES             Location/Qualifiers
+     source          1..517
+                     /organism="Tetrahymena thermophila"
+                     /mol_type="genomic DNA"
+                     /db_xref="taxon:5911"
+     precursor_RNA   <1..>517
+                     /note="primary transcript"
+     rRNA            <1..52
+                     /note="26s rRNA exon"
+     intron          53..465
+                     /note="intron"
+     rRNA            466..>517
+                     /note="26s rRNA exon"
+ORIGIN      
+        1 tgacgcaatt caaccaagcg cgggtaaacg gcgggagtaa ctatgactct ctaaatagca
+       61 atatttacct ttggagggaa aagttatcag gcatgcacct ggtagctagt ctttaaacca
+      121 atagattgca tcggtttaaa aggcaagacc gtcaaattgc gggaaagggg tcaacagccg
+      181 ttcagtacca agtctcaggg gaaactttga gatggccttg caaagggtat ggtaataagc
+      241 tgacggacat ggtcctaacc acgcagccaa gtcctaagtc aacagatctt ctgttgatat
+      301 ggatgcagtt cacagactaa atgtcggtcg gggaagatgt attcttctca taagatatag
+      361 tcggacctct ccttaatggg agctagcgga tgaagtgatg caacactgga gccgctggga
+      421 actaatttgt atgcgaaagt atattgatta gttttggagt actcgtaagg tagccaaatg
+      481 cctcgtcatc taattagtga cgcgcatgaa tggatta
+//
+

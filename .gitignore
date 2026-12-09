@@ -1,0 +1,7 @@
+# scratch downloads and generated output; refs/ IS tracked
+data/
+results/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+slurm-*.out
