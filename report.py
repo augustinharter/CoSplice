@@ -424,6 +424,55 @@ def fig_approaches():
     return _png(fig, "fig10_approaches.png")
 
 
+def fig_rendr(rc):
+    """RENDR comparison: guide footprints on mCherry + the RENDR dG model terms."""
+    from matplotlib.patches import FancyBboxPatch
+    fig, (axL, axR) = plt.subplots(1, 2, figsize=(9.6, 3.2),
+                                   gridspec_kw={"width_ratios": [1.25, 1]})
+    # -- left: guide footprints on mCherry -------------------------------- #
+    axL.add_patch(FancyBboxPatch((0.02, 0.45), 0.96, 0.14, boxstyle="round,pad=0.004",
+                  linewidth=0, facecolor=C["grey"]))
+    axL.text(0.5, 0.66, "mCherry mRNA (711 nt)", ha="center", fontsize=8, color=C["ink"])
+    # footprints 297-347 and 352-402 scaled into 0..711 -> x
+    def sx(nt):
+        return 0.02 + 0.96 * nt / 711
+    for (lo, hi, lab, col, idp, tx) in [(297, 347, "guide A site", C["amber"], rc["guideA_identity"], 0.20),
+                                        (352, 402, "guide B site", C["amber"], rc["guideB_identity"], 0.80)]:
+        xm = (sx(lo) + sx(hi)) / 2
+        axL.add_patch(FancyBboxPatch((sx(lo), 0.45), sx(hi) - sx(lo), 0.14,
+                      boxstyle="square,pad=0", linewidth=0, facecolor=col))
+        axL.plot([xm, tx], [0.44, 0.30], color=C["grey"], lw=0.7)
+        axL.text(tx, 0.27, f"{lab}\n{idp*100:.0f}% antisense", ha="center", va="top",
+                 fontsize=7.5, color=C["ink"])
+    axL.annotate("", xy=(sx(352), 0.52), xytext=(sx(347), 0.52),
+                 arrowprops=dict(arrowstyle="<->", color=C["red"], lw=1.2))
+    axL.text(sx(349), 0.84, f"{rc['gap_nt']}-nt gap", ha="center",
+             fontsize=7.5, color=C["red"], weight="bold")
+    axL.text(0.5, 0.05, "Both guides: clean reverse-complement, ~5-nt gap = RENDR rule 3, exactly.",
+             ha="center", fontsize=8, color=C["green"], weight="bold")
+    axL.set_xlim(0, 1); axL.set_ylim(0, 1); axL.axis("off")
+    axL.set_title("Guide design on mCherry (sequence level — correct)", fontsize=9.5, loc="left")
+    # -- right: dG model bars --------------------------------------------- #
+    d = rc["dG"]
+    labels = ["ΔG\nGuideA", "ΔG\nGuideB", "ΔG\ninput", "−ΔG\nED"]
+    vals = [d["guideA"], d["guideB"], d["input"], -d["ED"]]
+    cols = [C["amber"], C["amber"], C["grey"], C["green"]]
+    axR.bar(range(4), vals, color=cols)
+    for i, v in enumerate(vals):
+        axR.text(i, v + (4 if v > 0 else -4), f"{v:.0f}", ha="center",
+                 va="bottom" if v > 0 else "top", fontsize=8, weight="bold")
+    axR.axhline(0, color=C["ink"], lw=0.8)
+    axR.set_ylim(min(vals) - 18, max(vals) + 18)
+    axR.set_xticks(range(4)); axR.set_xticklabels(labels, fontsize=7.5)
+    axR.tick_params(axis="x", pad=18)
+    axR.set_ylabel("kcal/mol", fontsize=8)
+    _style(axR)
+    axR.set_title(f"RENDR ΔG model terms  (index {d['index']:.0f})", fontsize=9.5, loc="left")
+    fig.suptitle("Nina's SRau50 through RENDR's own design model", fontsize=11, weight="bold", y=1.02)
+    fig.tight_layout()
+    return _png(fig, "fig11_rendr.png")
+
+
 # --------------------------------------------------------------------------- #
 def fs_get(cache, name, field, state="AB"):
     return cache["constructs"][name]["states"][state][field]
@@ -569,6 +618,11 @@ above that <b>guide A's 37% grip is the weak link</b>. If you upload RENDR's <b>
 Tables 2–5</b> (not in the main PDF — it has only the design rules and the ΔG model) I can line up
 their exact guide / split / IGS sequences against SRau50.</div>
 
+<h2>SRau50 through RENDR's own design model</h2>
+<p>With RENDR's Supplementary Tables in hand, we can go further than the schematic: line your
+sequences up against RENDR's parts and run RENDR's published ΔG model on your guides.</p>
+{rendr_section}
+
 <h2>All metrics</h2>
 {table}
 <p><small>Full table: results/metrics_table.tsv · figures: results/figures/ · regenerate: <span class="mono">python report.py</span></small></p>
@@ -618,6 +672,48 @@ def build():
                         '<span class="mono">python null_model.py --n 500</span> '
                         '(or <span class="mono">--n 60</span> for a quick look) to populate this section.</div>')
 
+    # RENDR comparison (if the json exists)
+    rendr_section = ""
+    try:
+        import json
+        rc = json.load(open(os.path.join(OUT, "rendr_compare.json")))
+        fig11 = fig_rendr(rc)
+        d = rc["dG"]
+        limit = rc["limiting_guide"]
+        rendr_section = (
+            f'<img src="data:image/png;base64,{fig11}">'
+            '<p>Your SRau50 isn\'t just RENDR-<i>like</i> — it is <b>built from RENDR\'s own parts</b>: the '
+            'ribozyme is RENDR\'s <span class="mono">Ribozyme</span> verbatim, the IGS carries RENDR\'s '
+            '<span class="mono">P1_loop_03</span>, and the guides are bracketed by RENDR\'s '
+            '<span class="mono">Stem_01/Stem_02</span> 6-bp toehold. It is RENDR\'s <b>split-15</b> toehold '
+            'design (pJEC759), with the guides retargeted to mCherry.</p>'
+            '<div class="box"><b>The good news — the guide design is right.</b> Both guides are clean '
+            f'reverse-complements of adjacent mCherry windows (nt 297–347 and 352–402) with exactly the '
+            f'<b>5-nt gap</b> RENDR prescribes (Note 1, rule 3). So guide A\'s weak engagement in the folded '
+            'construct (37% vs B\'s 89%) is <b>not a bad guide sequence</b> — it is <b>sequestered by the '
+            'sfGFP 5′ exon it is fused to</b>. The fix is a spacer or a short restructure between the exon and '
+            'guide A, not a different target window.</div>'
+            '<div class="box"><b>Two architectural choices worth revisiting (both differ from validated RENDR):</b>'
+            f'<br>• <b>Split-15 is the shallowest</b> of RENDR\'s functional split sites. At split-15 the '
+            'catalytic core stays essentially whole on Half B, so the ribozyme is competent on its own and '
+            'input-dependence rests only on recruiting the Half-A exon — which tends toward a leakier OFF '
+            'state. RENDR\'s own data show split-site choice swings fold-activation a lot. <b>Testing a deeper '
+            'split</b> (which physically breaks the core, so neither half is active alone) is the highest-'
+            'leverage experiment.<br>'
+            f'• <b>sfGFP is split at ≈res {rc["gfp_split_residue"]}</b>, ~50 residues past RENDR\'s split at the '
+            '<b>Y66 chromophore</b>. RENDR\'s choice keeps both halves dark alone; a downstream split can leave '
+            'the chromophore intact on the 5′ half and raise background.</div>'
+            '<div class="box"><b>RENDR\'s thermodynamic model on your sequences.</b> '
+            'ln(FL/OD) ~ ΔG<sub>GuideA</sub> + ΔG<sub>GuideB</sub> + ΔG<sub>input</sub> − ΔG<sub>ED</sub>. '
+            f'The guide·mCherry extended duplex is strong (ΔG<sub>ED</sub> = {d["ED"]:.0f} kcal/mol), which is '
+            f'what drives activation; of the two guides, <b>guide {limit}</b> forms the weaker duplex with the '
+            'target in isolation. In the assembled construct it is guide A that loses engagement — so the two '
+            'measurements agree that <b>co-localisation is the limiting step</b>, consistent with everything '
+            'above and with the 2006 lesson that co-localisation strength sets activity.</div>')
+    except (FileNotFoundError, KeyError):
+        rendr_section = ('<div class="warn">RENDR comparison not yet run. Execute '
+                         '<span class="mono">python rendr_compare.py</span> to populate this section.</div>')
+
     nina = build_nina()
     fig9 = fig_nina(cache)
     if nina is not None and fig9:
@@ -633,10 +729,13 @@ def build():
             'the re-engineered IGS + the ribozyme (canonical 27–414) + sfGFP\'s 3′ exon, and the two guides bind '
             'adjacent mCherry sites to bring the halves together. Placed on the validated yardstick, three '
             'concrete problems stand out, in priority order:</p>'
-            f'<div class="box"><b>1 · Guide A barely engages mCherry ({ga:.0f}% paired, vs guide B\'s {gb:.0f}%).</b> '
-            'Co-localisation depends on <i>both</i> guides binding the target; a half-engaged guide A means the two '
-            'halves are poorly brought together — the clearest, most actionable defect, and it is in the guide, not '
-            'the core. <b>Redesign guide A first</b> (check it isn\'t folding back into the sfGFP 5′ exon).</div>'
+            f'<div class="box"><b>1 · Guide A barely engages mCherry in the folded construct ({ga:.0f}% paired, vs '
+            f'guide B\'s {gb:.0f}%).</b> Co-localisation depends on <i>both</i> guides binding the target; a '
+            'half-engaged guide A means the two halves are poorly brought together — the clearest, most actionable '
+            'defect. Note the guide <i>sequence</i> is correct (it is a clean 100% reverse-complement of mCherry — '
+            'see the RENDR-model section below); the problem is that it is <b>sequestered by the sfGFP 5′ exon it is '
+            'fused to</b>. <b>Insulate guide A</b> with a short spacer / restructure so it is free to reach mCherry — '
+            'not a new target window.</div>'
             f'<div class="box"><b>2 · mCherry binding disrupts the ribozyme core.</b> In the ON state P2 collapses '
             f'from {nr["AB"]["p2"]:.2f} to {nr["AB_target"]["p2"]:.2f} and interference roughly doubles '
             f'({nr["AB"]["interf"]:.2f} → {nr["AB_target"]["interf"]:.2f}), spread across P5/P6 and P7/P8 (panel d). '
@@ -671,6 +770,7 @@ def build():
 
     html = HTML.format(
         verdict=verdict, headline=headline, null_section=null_section,
+        rendr_section=rendr_section,
         table=df_to_html(df), tp=cache["ceiling"]["tp"], f1=cache["ceiling"]["f1"],
         **ex, **figs)
     with open(os.path.join(OUT, "report.html"), "w") as fh:

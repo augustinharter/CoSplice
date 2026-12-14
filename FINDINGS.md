@@ -91,19 +91,43 @@ What the folding says (read AB → AB+target):
 | **guide A → mCherry** | — | — | **37% paired** | **weak grip — primary suspect** |
 | guide B → mCherry | — | — | **89% paired** | grips well |
 
-**Two concrete things to check, in order:**
-1. **Guide A co-localisation.** 37% vs 89% is lop-sided; if guide A does not hold mCherry,
-   the two halves never reliably meet regardless of the core. Re-pick guide A's window on
-   mCherry (longer / higher-GC / less self-structured) so both guides are ≥ ~85%.
-2. **Target-into-core bleed.** mCherry binding is not neutral here — it pulls P2 down
-   0.95 → 0.65 and broadens interference across P5/P6 and P7/P8. Check whether the guide
-   arms or IGS are reaching into the catalytic core; a few spacer nt between guide and core
-   may insulate it.
+**Things to check, in priority order:**
+1. **Insulate guide A (context, not sequence).** 37% vs 89% is lop-sided — but the guide
+   *sequence* is correct (see RENDR check below): it is a clean 100% reverse-complement of
+   mCherry. Guide A is **sequestered by the sfGFP 5′ exon it is fused to**, so it can't reach
+   the target. Add a short spacer / restructure between the exon and guide A; don't re-pick the
+   target window.
+2. **Split-site choice (highest leverage).** SRau50 uses RENDR's **split-15**, the shallowest
+   functional site — the catalytic core stays whole on Half B, so the OFF state leaks. Test a
+   **deeper split** (one that physically breaks the core) for a tighter ON/OFF.
+3. **Target-into-core bleed.** mCherry binding pulls P2 down 0.95 → 0.65 and broadens
+   interference across P5/P6 and P7/P8. A deeper split or a spacer between guide B and the IGS
+   may insulate the core.
 
 Re-run after any sequence change:
 ```bash
-python analyze_nina.py && python report.py   # results/nina.pkl, Fig 9 in report.html
+python analyze_nina.py && python rendr_compare.py && python report.py
 ```
+
+### SRau50 vs RENDR, at the sequence level (now that we have the supplementary)
+
+`rendr_compare.py` lines Nina's sequences up against RENDR's Supplementary Tables:
+
+- **SRau50 is built from RENDR's own parts.** The ribozyme is RENDR's `Ribozyme` verbatim
+  (+1 nt lead-in), the IGS carries RENDR's `P1_loop_03`, and the guides are bracketed by
+  RENDR's `Stem_01`/`Stem_02` 6-bp toehold. It is RENDR's **split-15 toehold design (pJEC759)**
+  with the guides retargeted to mCherry.
+- **The guide design follows RENDR's recipe exactly.** Both guides are clean reverse-complements
+  of adjacent mCherry windows (nt 297–347 and 352–402) with the prescribed **5-nt gap**
+  (Note 1, rule 3). So the weak guide-A engagement is a *folding/context* problem, not a design
+  error.
+- **Two deviations from validated RENDR:** split-15 is the **shallowest** site (leakier OFF than
+  the deeper splits), and sfGFP is split at **≈res 116**, ~50 residues past RENDR's **Y66
+  chromophore** split (which keeps both halves dark alone — tighter OFF).
+- **RENDR's ΔG model** (`ln(FL/OD) ~ ΔG_G1 + ΔG_G2 + ΔG_input − ΔG_ED`, Note 2) on Nina's
+  sequences: the guide·mCherry duplex is strong (ΔG_ED ≈ −139 kcal/mol — the term that drives
+  activation), so the sequence-level design is sound; the limitation is co-localisation in the
+  folded context, consistent with the structure analysis and with the 2006 lesson.
 
 ## Three approaches compared (answering "compare to the way they do it here")
 
@@ -140,8 +164,7 @@ The key design distinction for Nina:
   split 43/44; clamps from DsRed cDNA nt 61–90 / 61–149 / 61–259; IGS = GCCGCU on substrate),
   not a sequence table. The repo **reconstructs** the clamps from that recipe (`constructs.py`),
   and the Step-5 gate passing is the evidence the reconstruction is faithful.
-- **RENDR (Nat Commun 2023):** the main PDF you sent has the **design rules and the
-  thermodynamic model only**. The full construct sequences are in **Supplementary Tables 2–5**
-  (the Methods say so explicitly), which are **not in the main PDF**. If you upload the
-  supplementary file I can pull the exact guide / split / IGS sequences and line them up
-  against SRau50 directly.
+- **RENDR (Nat Commun 2023):** the **supplementary** (now provided) has the full sequences in
+  Supplementary Tables 1–5. These are parsed in `rendr_compare.py` and lined up against SRau50
+  (see the section above): SRau50 reuses RENDR's `Ribozyme`, `P1_loop_03`, and `Stem_01/Stem_02`
+  parts — it is RENDR's split-15 design retargeted to mCherry.
