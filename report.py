@@ -218,6 +218,80 @@ def fig_sweep(cache):
     return _png(fig, "fig7_sweep.png")
 
 
+def fig_nina(cache):
+    """Nina-specific four-panel diagnosis (needs results/nina.pkl)."""
+    import pickle
+    if not os.path.exists(os.path.join(OUT, "nina.pkl")) or "Nina" not in cache["constructs"]:
+        return None
+    nd = pickle.load(open(os.path.join(OUT, "nina.pkl"), "rb"))
+    gt = nd["guide_target"]; rows = nd["rows"]
+    la_core = fs_get(cache, "LALB", "core_nested")
+
+    fig, ax = plt.subplots(2, 2, figsize=(9.4, 6.4))
+
+    # (a) guide engagement with mCherry — the headline
+    a = ax[0, 0]
+    gnames = [k for k in ("guide_a", "guide_b") if k in gt]
+    fracs = [gt[k]["frac_to_target"] * 100 for k in gnames]
+    cols = [C["red"] if f < 60 else C["green"] for f in fracs]
+    a.bar([g.replace("guide_", "guide ").upper() for g in gnames], fracs, color=cols, width=0.55)
+    for i, f in enumerate(fracs):
+        a.text(i, f + 2, f"{f:.0f}%", ha="center", fontsize=11, fontweight="bold")
+    a.axhline(70, color=C["grey"], ls="--", lw=1); a.set_ylim(0, 105)
+    _style(a); a.set_ylabel("% of guide paired to mCherry")
+    a.set_title("(a) Co-localisation: does each guide bind mCherry?\nguide A under-engages — the primary suspect",
+                fontsize=9.5, loc="left")
+
+    # (b) core integrity: Nina ON/OFF vs LALB vs null
+    b = ax[0, 1]
+    vals = [rows["AB"]["core"], rows["AB_target"]["core"], la_core]
+    labs = ["Nina OFF", "Nina ON", "LALB (works)"]
+    b.bar(labs, vals, color=[C["blue"], C["purple"], C["green"]], width=0.6)
+    b.axhspan(la_core - 0.07, la_core + 0.07, color=C["green"], alpha=0.12)
+    b.text(2, la_core + 0.075, "±0.07 noise floor", fontsize=7.5, ha="center", color=C["grey"])
+    for i, v in enumerate(vals):
+        b.text(i, v + 0.01, f"{v:.2f}", ha="center", fontsize=9)
+    _style(b); b.set_ylim(0, 0.95); b.set_ylabel("core integrity")
+    b.set_title("(b) Core integrity vs the working reference\njust past the noise floor — a modest deficit",
+                fontsize=9.5, loc="left")
+
+    # (c) ON vs OFF: P2 + interference
+    c = ax[1, 0]
+    x = np.arange(2); w = 0.35
+    c.bar(x - w/2, [rows["AB"]["p2"], rows["AB_target"]["p2"]], w, label="P2", color=C["teal"])
+    c.bar(x + w/2, [rows["AB"]["interf"], rows["AB_target"]["interf"]], w,
+          label="interference", color=C["red"])
+    c.set_xticks(x); c.set_xticklabels(["OFF\n(no target)", "ON\n(+mCherry)"])
+    _style(c); c.legend(frameon=False, fontsize=9); c.set_ylim(0, 1.05)
+    c.set_title("(c) Target binding disrupts the core\nP2 0.95→0.65, interference doubles",
+                fontsize=9.5, loc="left")
+
+    # (d) ON-state interference by region
+    d = ax[1, 1]
+    tr = rows["AB_target"]["track"]
+    pos = np.array(sorted(tr)); val = np.array([tr[p] for p in pos])
+    regions = [(27, 56, "P1/P2"), (96, 139, "P3/P4"), (140, 220, "P5/P6"),
+               (260, 320, "P7/P8"), (360, 414, "3′ end")]
+    off = [((pos >= lo) & (pos <= hi)) for lo, hi, _ in regions]
+    means = [val[m].mean() if m.any() else 0 for m in off]
+    offm = [((np.array(sorted(rows["AB"]["track"])) >= lo) &
+             (np.array(sorted(rows["AB"]["track"])) <= hi)) for lo, hi, _ in regions]
+    offval = np.array([rows["AB"]["track"][p] for p in sorted(rows["AB"]["track"])])
+    offmeans = [offval[m].mean() if m.any() else 0 for m in offm]
+    xx = np.arange(len(regions))
+    d.bar(xx - 0.2, offmeans, 0.4, label="OFF", color=C["grey"])
+    d.bar(xx + 0.2, means, 0.4, label="ON", color=C["red"])
+    d.set_xticks(xx); d.set_xticklabels([r[2] for r in regions], fontsize=8)
+    _style(d); d.legend(frameon=False, fontsize=9)
+    d.set_title("(d) Where mCherry grabs the core (ON vs OFF)\nbroad interior disruption",
+                fontsize=9.5, loc="left")
+
+    fig.suptitle("Nina (SRau50) — diagnosis against the validated yardstick",
+                 fontsize=12, y=1.02)
+    fig.tight_layout()
+    return _png(fig, "fig9_nina.png")
+
+
 def fig_arc(cache):
     """Arc diagram: reference nested pairs (up) vs ViennaRNA prediction (down)
     for the bare ribozyme — the method ceiling."""
@@ -428,10 +502,40 @@ def build():
                         '(or <span class="mono">--n 60</span> for a quick look) to populate this section.</div>')
 
     nina = build_nina()
-    if nina is not None:
-        headline = ('<div class="box">Nina\'s construct is loaded — see its row in the table and its track in Fig 5. '
-                    'Compare its assembly to the SASB/MAMB/LALB values and its core integrity drop (if any) to the '
-                    '0.07 noise floor.</div>')
+    fig9 = fig_nina(cache)
+    if nina is not None and fig9:
+        import pickle
+        nd = pickle.load(open(os.path.join(OUT, "nina.pkl"), "rb"))
+        gt = nd["guide_target"]; nr = nd["rows"]
+        ga = gt.get("guide_a", {}).get("frac_to_target", float("nan")) * 100
+        gb = gt.get("guide_b", {}).get("frac_to_target", float("nan")) * 100
+        headline = (
+            f'<img src="data:image/png;base64,{fig9}">'
+            '<p>Nina\'s SRau50 construct is a <b>trans-splicing sensor with an intact ribozyme on Half B</b> '
+            '(not a 43/44 split-ribozyme): Half A carries sfGFP\'s 5′ exon + guide A, Half B carries guide B + '
+            'the re-engineered IGS + the ribozyme (canonical 27–414) + sfGFP\'s 3′ exon, and the two guides bind '
+            'adjacent mCherry sites to bring the halves together. Placed on the validated yardstick, three '
+            'concrete problems stand out, in priority order:</p>'
+            f'<div class="box"><b>1 · Guide A barely engages mCherry ({ga:.0f}% paired, vs guide B\'s {gb:.0f}%).</b> '
+            'Co-localisation depends on <i>both</i> guides binding the target; a half-engaged guide A means the two '
+            'halves are poorly brought together — the clearest, most actionable defect, and it is in the guide, not '
+            'the core. <b>Redesign guide A first</b> (check it isn\'t folding back into the sfGFP 5′ exon).</div>'
+            f'<div class="box"><b>2 · mCherry binding disrupts the ribozyme core.</b> In the ON state P2 collapses '
+            f'from {nr["AB"]["p2"]:.2f} to {nr["AB_target"]["p2"]:.2f} and interference roughly doubles '
+            f'({nr["AB"]["interf"]:.2f} → {nr["AB_target"]["interf"]:.2f}), spread across P5/P6 and P7/P8 (panel d). '
+            'The target does interfere with the fold — a payload/target-interference effect of the kind this whole '
+            'analysis was built to detect. A different guide position or a structured spacer between guide B and the '
+            'ribozyme may insulate the core.</div>'
+            f'<div class="box"><b>3 · P1 does not form.</b> The IGS is ~55–60% paired but essentially none of it '
+            'reaches the sfGFP 5′ splice site (trans-P1 ≈ 0) — the guide sequence that should position the splice '
+            'site is sequestered. Even with co-localisation fixed, the splice junction needs the IGS free.</div>'
+            f'<div class="box">Core integrity itself ({nr["AB_target"]["core"]:.2f}) is only modestly below the '
+            f'working LALB reference (0.75), just past the 0.07 noise floor — so the core is not grossly misfolded. '
+            'The failure is better explained by <b>co-localisation (guide A) and target-induced core disruption</b> '
+            'than by an intrinsically broken fold.</div>')
+    elif nina is not None:
+        headline = ('<div class="box">Nina\'s construct is loaded — run <span class="mono">python analyze_nina.py</span> '
+                    'to generate the diagnosis.</div>')
     else:
         headline = ('<div class="warn"><b>Nina\'s sequences are not yet loaded.</b> Everything above is the validated '
                     'yardstick. To place her construct on it, add Half A, Half B and the mCherry target to '

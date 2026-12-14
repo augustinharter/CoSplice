@@ -263,38 +263,101 @@ def build_2006_series() -> dict[str, Construct]:
 # --------------------------------------------------------------------------- #
 # Nina's construct (populate when sequences arrive)
 # --------------------------------------------------------------------------- #
-# Expected RNA (or DNA; T is coerced to U).  The reporter here is GFP, split as
-# in Nina's design; the two guides replace the appended clamp and hybridise to two
-# sites on the mCherry scaffold instead of to each other.
-NINA_INPUT: dict[str, str] = {
-    # "half_a": "...",    # full Half A strand, 5'->3'
-    # "half_b": "...",    # full Half B strand, 5'->3'
-    # "target": "...",    # mCherry scaffold mRNA (or the relevant window)
-    # optional provenance, if known:
-    # "gfp5_len": 0, "guide_a": "...", "guide_b": "...", "gfp3_len": 0,
+# Nina's actual sensor (SRau50), parsed from data/*.fa.  Lower-case runs in the
+# FASTA mark the antisense guides; the ribozyme is located by alignment to the
+# intron frame.  Architecture discovered from the sequences:
+#   Half A : [sfGFP 5' exon, res 1-115]-[guide A, antisense mCherry]
+#   Half B : [guide B, antisense mCherry]-[re-engineered IGS]-[intact ribozyme
+#            canonical 27-414]-[sfGFP 3' exon]
+#   Target : mCherry mRNA; guide A and guide B bind adjacent sites to co-localise.
+# i.e. a trans-splicing design with an INTACT ribozyme on Half B (not a 43/44
+# split-ribozyme).  Fill via load_nina_from(...).
+NINA_INPUT: dict[str, str] = {}
+
+NINA_FASTA = {
+    "half_a": "data/5f4a3503-SRau50L4.fa",
+    "half_b": "data/56833e3f-SRau50R4.fa",
+    "target": "data/de408abc-mCherry.fa",
 }
+
+
+def _lower_runs(seq: str):
+    runs, i = [], 0
+    while i < len(seq):
+        if seq[i].islower():
+            j = i
+            while j < len(seq) and seq[j].islower():
+                j += 1
+            runs.append((i, j)); i = j
+        else:
+            i += 1
+    return runs
+
+
+def _intron_align(seq: str, k: int = 25):
+    """Return (seq_start, seq_end, canonical_start) of the ribozyme in `seq`, or
+    None, by anchored exact-substring alignment to the intron frame."""
+    intron = INTRON.replace("U", "T")
+    s = seq.upper().replace("U", "T")
+    anchors = [(a, intron.find(s[a:a + k])) for a in range(len(s) - k)]
+    anchors = [(a, j) for a, j in anchors if j >= 0]
+    if not anchors:
+        return None
+    a0, j0 = anchors[0]
+    aN, jN = anchors[-1]
+    return a0, aN + k, (j0 + 1) + V01416_OFFSET  # canonical of seq[a0]
 
 
 def build_nina() -> Construct | None:
     if not {"half_a", "half_b"} <= set(NINA_INPUT):
         return None
-    a = NINA_INPUT["half_a"].upper().replace("T", "U")
-    b = NINA_INPUT["half_b"].upper().replace("T", "U")
+    a_raw, b_raw = NINA_INPUT["half_a"], NINA_INPUT["half_b"]
+    a = a_raw.upper().replace("T", "U")
+    b = b_raw.upper().replace("T", "U")
     tgt = NINA_INPUT.get("target")
     tgt = tgt.upper().replace("T", "U") if tgt else None
-    # Without segment lengths we keep the halves as single opaque segments; the
-    # ribozyme core is located downstream by aligning to the intron frame.
-    ca = Construct("Nina", [Segment("half_a", a)], [Segment("half_b", b)],
-                   note="Nina's split GFP sensor", target=tgt, reconstructed=False)
-    return ca
+
+    # Half A: trailing lower-case run = guide A; everything before = GFP 5' exon.
+    runsA = _lower_runs(a_raw)
+    gA = runsA[-1] if runsA else (len(a_raw), len(a_raw))
+    half_a = [Segment("reporter5", a[:gA[0]]),
+              Segment("guide", a[gA[0]:gA[1]])]
+
+    # Half B: leading lower-case run = guide B; then the stretch up to the intron
+    # alignment = re-engineered IGS; then the ribozyme (intron_from = canonical
+    # start); then the GFP 3' exon.
+    runsB = _lower_runs(b_raw)
+    gB = runsB[0] if runsB else (0, 0)
+    rz = _intron_align(b_raw)
+    if rz is None:
+        return None
+    rz_s, rz_e, canon_start = rz
+    half_b = [Segment("guide", b[gB[0]:gB[1]]),
+              Segment("igs", b[gB[1]:rz_s]),
+              Segment("rz3", b[rz_s:rz_e], intron_from=canon_start),
+              Segment("reporter3", b[rz_e:])]
+    half_b = [s for s in half_b if s.seq]
+
+    return Construct("Nina", half_a, half_b, note="SRau50 trans-splicing sensor",
+                     target=tgt, reconstructed=False)
 
 
-def load_nina_from(path_a: str, path_b: str, path_target: str | None = None):
-    """Convenience: load Nina's halves from FASTA files into NINA_INPUT."""
-    NINA_INPUT["half_a"] = str(next(SeqIO.parse(path_a, "fasta")).seq)
-    NINA_INPUT["half_b"] = str(next(SeqIO.parse(path_b, "fasta")).seq)
-    if path_target:
-        NINA_INPUT["target"] = str(next(SeqIO.parse(path_target, "fasta")).seq)
+def load_nina_from(path_a=None, path_b=None, path_target=None):
+    """Load Nina's halves + target into NINA_INPUT (defaults to NINA_FASTA)."""
+    NINA_INPUT["half_a"] = str(next(SeqIO.parse(path_a or NINA_FASTA["half_a"], "fasta")).seq)
+    NINA_INPUT["half_b"] = str(next(SeqIO.parse(path_b or NINA_FASTA["half_b"], "fasta")).seq)
+    pt = path_target or NINA_FASTA.get("target")
+    if pt:
+        NINA_INPUT["target"] = str(next(SeqIO.parse(pt, "fasta")).seq)
+
+
+# Auto-load Nina's construct if the FASTA files are present.
+import os as _os
+if all(_os.path.exists(p) for p in NINA_FASTA.values()):
+    try:
+        load_nina_from()
+    except Exception:
+        pass
 
 
 def all_constructs() -> dict[str, Construct]:
