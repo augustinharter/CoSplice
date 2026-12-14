@@ -27,6 +27,26 @@ Method ceiling (metric h): folding the bare ribozyme recovers **100/113** nested
 pairs, **F1 = 0.82** — higher than the usual "ribozyme is a hard case" fear, so the
 agreement metric carries real signal here.
 
+## Null model (Step 6 — the base rate of interference)
+
+Folding ~500 payload variants (random / synonymous-codon / dinucleotide-shuffle, matched
+to the real β-lactamase CDS) answers "is the real payload unusual?":
+
+| arm | null mean core integrity | real Bla sits at |
+|---|---|---|
+| random (length + GC matched) | 0.751 ± 0.051 | **47th percentile** (z = −0.09) |
+| synonymous (protein preserved) | 0.751 ± 0.079 | **42nd percentile** (z = −0.06) |
+| dinucleotide shuffle | 0.754 ± 0.060 | **43rd percentile** (z = −0.13) |
+
+**The real payload is entirely typical.** Core integrity ≈ 0.75 is just the base rate for
+*any* sequence of this length and composition — so for the construct that works (LALB), a
+typical payload is fine. This is strong evidence that payload *sequence* interference is not
+the lever, and it reframes the question toward assembly / guide design.
+
+The length sweep (random payloads, 100–800 nt) shows interference rising with length
+(≈ 0.055 at 100 nt → ≈ 0.09 at 600–800 nt), so part of any payload effect is length alone —
+a **shorter or differently-split payload** is the structural knob, not a different sequence.
+
 ## Key scientific caveats (stated, not hidden)
 
 1. **P1 is invisible to this method.** In a *cis* construct the 5′ exon and the IGS are
