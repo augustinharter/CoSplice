@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 slurm-*.out
+
+# scratch run logs
+*.log
+report_rebuild.log

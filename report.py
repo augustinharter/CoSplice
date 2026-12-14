@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""Step 7 — the deliverable: a clear, example-driven visual report for Nina.
+
+Reads results/metrics.pkl (construct series), the null CSVs in results/ (if the
+null model has been run), and the reference structure, and writes:
+
+  results/report.html        self-contained (figures embedded), plain-language
+  results/figures/*.png       the individual figures
+  results/metrics_table.tsv   every scalar metric, per construct per state
+
+Design goal: a wet-lab reader (Nina) should get the headline and the evidence
+from the figures and the example boxes without reading any code.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import os
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+import fold_and_score as fs
+import reference_structure as refmod
+from constructs import (build_2006_series, build_nina, BLA, RZ5_RZ156, IGS_RZ156,
+                        BLA_SPLICE, all_constructs)
+
+OUT = "results"
+FIGDIR = os.path.join(OUT, "figures")
+
+# colourblind-safe palette
+C = {"blue": "#2b6cb0", "teal": "#2c9c9c", "green": "#2f8f4e", "amber": "#d08700",
+     "red": "#c23b22", "grey": "#8a8f98", "purple": "#6b4fbb", "ink": "#1a202c"}
+LADDER = ["ZAZB", "SASB", "MAMB", "LALB"]
+ACTIVITY = {"ZAZB": "none", "SASB": "19× below L", "MAMB": "~½ of L", "LALB": "full (ref)"}
+
+
+def _png(fig, name):
+    os.makedirs(FIGDIR, exist_ok=True)
+    path = os.path.join(FIGDIR, name)
+    fig.savefig(path, dpi=130, bbox_inches="tight", facecolor="white")
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=110, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def _style(ax):
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.tick_params(length=0)
+    ax.grid(axis="y", color="#e6e8eb", lw=0.8)
+    ax.set_axisbelow(True)
+
+
+# --------------------------------------------------------------------------- #
+# Figures
+# --------------------------------------------------------------------------- #
+def fig_ladder(cache):
+    inter = [fs_get(cache, n, "assembly_interstrand") for n in LADDER]
+    fig, ax = plt.subplots(figsize=(6.2, 3.4))
+    bars = ax.bar(LADDER, inter, color=[C["grey"], C["teal"], C["blue"], C["green"]])
+    for b, n in zip(bars, LADDER):
+        ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 4,
+                f"{b.get_height():.0f}\n{ACTIVITY[n]}", ha="center", va="bottom",
+                fontsize=8.5, color=C["ink"])
+    _style(ax)
+    ax.set_ylim(0, max(inter) * 1.25)
+    ax.set_ylabel("expected inter-strand base pairs")
+    ax.set_title("1 · Assembly ranks the activity ladder\n"
+                 "(only co-localisation scales with clamp length — core fold is identical)",
+                 fontsize=10, loc="left")
+    return _png(fig, "fig1_ladder.png")
+
+
+def fig_misassembly(cache):
+    rows = ["ZAZB", "LALB", "LBNB"]
+    fields = [("p2_bpp", "P2 reconstitution"), ("assembly_intended", "intended duplex"),
+              ("igs_available", "IGS available")]
+    fig, ax = plt.subplots(figsize=(6.4, 3.4))
+    x = np.arange(len(fields)); w = 0.26
+    cols = {"ZAZB": C["grey"], "LALB": C["green"], "LBNB": C["red"]}
+    for i, r in enumerate(rows):
+        vals = [fs_get(cache, r, f) for f, _ in fields]
+        ax.bar(x + (i - 1) * w, vals, w, label=r, color=cols[r])
+    _style(ax)
+    ax.set_xticks(x); ax.set_xticklabels([l for _, l in fields], fontsize=9)
+    ax.set_ylabel("probability"); ax.set_ylim(0, 1.15)
+    ax.legend(frameon=False, fontsize=9, ncol=3, loc="upper center")
+    ax.set_title("2 · Mis-assembly control: LBNB (211 nt, wrong orientation) collapses\n"
+                 "P2 → 0 and the IGS is hijacked, despite carrying LALB's payload",
+                 fontsize=10, loc="left")
+    return _png(fig, "fig2_misassembly.png")
+
+
+def fig_specificity(cache):
+    fields = [("assembly_interstrand", "assembly\n(÷260)", 260),
+              ("p2_bpp", "P2", 1), ("igs_available", "IGS avail", 1),
+              ("core_nested", "core integ.", 1), ("interference_mean", "interference", 1)]
+    fig, ax = plt.subplots(figsize=(6.6, 3.4))
+    x = np.arange(len(fields)); w = 0.38
+    la = [fs_get(cache, "LALB", f) / s for f, _, s in fields]
+    rd = [fs_get(cache, "LBrd", f) / s for f, _, s in fields]
+    ax.bar(x - w / 2, la, w, label="LALB (active)", color=C["green"])
+    ax.bar(x + w / 2, rd, w, label="LBrd = G264A (dead)", color=C["purple"])
+    for i, (f, _, s) in enumerate(fields):
+        d = abs(fs_get(cache, "LALB", f) - fs_get(cache, "LBrd", f))
+        tag = "noise\nfloor" if f in ("core_nested", "interference_mean") else "match"
+        ax.text(i, max(la[i], rd[i]) + 0.04, f"Δ{d:.2f}\n{tag}", ha="center",
+                fontsize=7.5, color=(C["red"] if tag.startswith("noise") else C["grey"]))
+    _style(ax)
+    ax.set_xticks(x); ax.set_xticklabels([l for _, l, _ in fields], fontsize=8.5)
+    ax.set_ylim(0, 1.25); ax.set_ylabel("value (assembly scaled ÷260)")
+    ax.legend(frameon=False, fontsize=9, loc="upper right")
+    ax.set_title("3 · Specificity trap: a dead point mutant is invisible to the robust\n"
+                 "metrics; core-integrity drift (Δ0.07) sets the noise floor",
+                 fontsize=10, loc="left")
+    return _png(fig, "fig3_specificity.png")
+
+
+def fig_heatmap(cache):
+    ref = fs.ref()
+    order = [h.name for h in ref.helices]
+    key = ["P2", "P2.1", "P4", "P7"] + [h for h in order if h not in ("P2", "P2.1", "P4", "P7")]
+    constructs = ["ZAZB", "SASB", "MAMB", "LALB", "LBNB", "LBrd", "LBrdel"]
+    M = np.full((len(key), len(constructs)), np.nan)
+    for j, cn in enumerate(constructs):
+        ph = cache["constructs"][cn]["states"]["AB"]["per_helix_bpp"]
+        for i, h in enumerate(key):
+            M[i, j] = ph.get(h, np.nan)
+    fig, ax = plt.subplots(figsize=(6.8, 7.2))
+    im = ax.imshow(M, aspect="auto", cmap="RdYlGn", vmin=0, vmax=1)
+    ax.set_xticks(range(len(constructs))); ax.set_xticklabels(constructs, rotation=40, ha="right")
+    ax.set_yticks(range(len(key))); ax.set_yticklabels(key, fontsize=8)
+    for i in range(len(key)):
+        for j in range(len(constructs)):
+            if not np.isnan(M[i, j]):
+                ax.text(j, i, f"{M[i,j]:.2f}", ha="center", va="center", fontsize=6.3,
+                        color="#222")
+    fig.colorbar(im, ax=ax, shrink=0.5, label="mean base-pair probability")
+    ax.set_title("4 · Per-helix core integrity across constructs (state AB)\n"
+                 "read COLUMNS relative to LALB — absolute values are depressed by the\n"
+                 "reporter even in working LALB (e.g. the long-range P4 closure is a\n"
+                 "minority ensemble member once the ~700 nt reporter is attached)",
+                 fontsize=9.3, loc="left")
+    return _png(fig, "fig4_heatmap.png")
+
+
+def fig_interference(cache):
+    fig, ax = plt.subplots(figsize=(7.4, 3.4))
+    pairs = [("LALB", C["green"], "LALB (works)"), ("LBNB", C["red"], "LBNB (mis-assembled)")]
+    if "Nina" in cache["constructs"]:
+        pairs.append(("Nina", C["blue"], "Nina (ON)"))
+    for cn, col, lab in pairs:
+        st = cache["constructs"][cn]["states"]
+        state = "AB_target" if "AB_target" in st else "AB"
+        track = st[state]["interference_track"]
+        xs = sorted(track); ys = [track[x] for x in xs]
+        ax.plot(xs, ys, color=col, lw=1.3, label=lab)
+    _style(ax)
+    ax.axvspan(43, 44, color=C["amber"], alpha=0.25)
+    ax.text(44, ax.get_ylim()[1] * 0.9, " split 43/44", fontsize=7.5, color=C["amber"])
+    ax.set_xlabel("canonical intron position"); ax.set_ylabel("P(core nt pairs outside core)")
+    ax.legend(frameon=False, fontsize=9)
+    ax.set_title("5 · Interference track: where payload/clamp grabs the core\n"
+                 "(higher = that core nucleotide is pulled out of the ribozyme fold)",
+                 fontsize=10, loc="left")
+    return _png(fig, "fig5_interference.png")
+
+
+def fig_null(cache):
+    path = os.path.join(OUT, "null_Bla.csv")
+    if not os.path.exists(path):
+        return None
+    df = pd.read_csv(path)
+    real = fs_get(cache, "LALB", "core_nested")
+    arms = ["random", "synonymous", "dinuc"]
+    cols = {"random": C["grey"], "synonymous": C["blue"], "dinuc": C["teal"]}
+    fig, axes = plt.subplots(1, len(arms), figsize=(9.2, 3.1), sharey=True)
+    for ax, arm in zip(axes, arms):
+        v = df[df.arm == arm]["core_nested"].dropna().values
+        if len(v) == 0:
+            continue
+        ax.hist(v, bins=18, color=cols[arm], alpha=0.8)
+        ax.axvline(real, color=C["red"], lw=2)
+        pct = (v < real).mean() * 100
+        ax.set_title(f"{arm}\nreal Bla at {pct:.0f}th pct", fontsize=9)
+        _style(ax); ax.set_xlabel("core integrity")
+    axes[0].set_ylabel("# random payloads")
+    fig.suptitle("6 · Null model — is the real Bla payload unusual? (red line = real LALB)",
+                 fontsize=10, x=0.01, ha="left")
+    return _png(fig, "fig6_null.png")
+
+
+def fig_sweep(cache):
+    path = os.path.join(OUT, "null_length_sweep.csv")
+    if not os.path.exists(path):
+        return None
+    df = pd.read_csv(path)
+    g = df.groupby("len").agg(interf=("interference_mean", "mean"),
+                              core=("core_nested", "mean")).reset_index()
+    fig, ax = plt.subplots(figsize=(6.4, 3.3))
+    ax.plot(g["len"], g["interf"], "-o", color=C["red"], label="interference (mean)")
+    ax2 = ax.twinx()
+    ax2.plot(g["len"], g["core"], "-s", color=C["green"], label="core integrity")
+    _style(ax); ax2.spines["top"].set_visible(False)
+    ax.set_xlabel("payload length (nt)"); ax.set_ylabel("interference", color=C["red"])
+    ax2.set_ylabel("core integrity", color=C["green"])
+    for L, b in [(720, "GFP ~720"), (861, "Bla 861")]:
+        ax.axvline(L, color=C["grey"], ls=":", lw=1)
+    ax.set_title("7 · Length sweep: how much interference is length alone?\n"
+                 "(random payloads; GFP and Bla sizes marked)", fontsize=10, loc="left")
+    return _png(fig, "fig7_sweep.png")
+
+
+def fig_arc(cache):
+    """Arc diagram: reference nested pairs (up) vs ViennaRNA prediction (down)
+    for the bare ribozyme — the method ceiling."""
+    import RNA
+    from constructs import icanon, RZ_SPAN
+    seq = icanon(RZ_SPAN[0], RZ_SPAN[1])
+    fc = RNA.fold_compound(seq); db, _ = fc.mfe()
+    pos2intron = {k + 1: RZ_SPAN[0] + k for k in range(len(seq))}
+    pred = fs.dotbracket_to_pairs(db, pos2intron)
+    ref = fs.ref()
+    nested = {(p.i, p.j) for p in ref.nested}
+    pk = {(p.i, p.j) for p in ref.pseudoknot}
+    fig, ax = plt.subplots(figsize=(9.0, 3.2))
+    lo, hi = RZ_SPAN
+
+    def arc(i, j, up, col, lw=1.0):
+        c = (i + j) / 2; r = (j - i) / 2
+        t = np.linspace(0, np.pi, 40)
+        ax.plot(c + r * np.cos(t), (1 if up else -1) * np.sin(t) * r * 0.5, color=col, lw=lw)
+
+    for (i, j) in nested:
+        arc(i, j, True, C["green"] if (i, j) in pred else C["grey"], 1.1)
+    for (i, j) in pred:
+        if (i, j) in nested:
+            arc(i, j, False, C["green"], 1.1)
+        else:
+            arc(i, j, False, C["amber"], 0.8)
+    for (i, j) in pk:
+        arc(i, j, True, C["purple"], 1.0)
+    ax.plot([lo, hi], [0, 0], color=C["ink"], lw=1.2)
+    ax.set_ylim(-120, 120); ax.set_xlim(lo - 5, hi + 5)
+    ax.axis("off")
+    tp = len(pred & nested)
+    ax.set_title(f"8 · Reference (up) vs ViennaRNA prediction (down), bare ribozyme — the ceiling\n"
+                 f"green = recovered ({tp}/{len(nested)} nested); grey up = missed; "
+                 f"amber down = extra; purple = pseudoknot (not predictable)",
+                 fontsize=9.5, loc="left")
+    return _png(fig, "fig8_arc.png")
+
+
+# --------------------------------------------------------------------------- #
+def fs_get(cache, name, field, state="AB"):
+    return cache["constructs"][name]["states"][state][field]
+
+
+def example_boxes():
+    """Concrete 'what we did' examples: sequences, the splice site, a shuffle."""
+    import random
+    from null_model import synonymous_shuffle
+    from Bio.Seq import Seq
+    # splice site / IGS
+    exon_tail = BLA.replace("T", "U")[BLA_SPLICE - 6:BLA_SPLICE]
+    igs = IGS_RZ156
+    # synonymous example (first 30 nt of bla)
+    rng = random.Random(7)
+    frag = BLA[:30]
+    syn = synonymous_shuffle(frag, rng)
+    aa = str(Seq(frag).translate())
+    ref = fs.ref()
+    return {
+        "exon_tail": exon_tail, "igs": igs,
+        "syn_orig": frag, "syn_shuf": syn, "syn_aa": aa,
+        "n_canon": len(ref.canon), "n_nested": len(ref.nested),
+        "n_pk": len(ref.pseudoknot), "n_noncanon": len(ref.noncanon),
+    }
+
+
+def write_table(cache):
+    rows = []
+    for cn, c in cache["constructs"].items():
+        for st, s in c["states"].items():
+            cons = s.get("constrained") or {}
+            ag = s.get("agreement") or {}
+            rows.append({
+                "construct": cn, "state": st, "mfe": s["mfe"], "efe": s["efe"],
+                "core_nested": s["core_nested"], "core_overall": s["core_overall"],
+                "p2_bpp": s["p2_bpp"], "igs_available": s["igs_available"],
+                "assembly_interstrand": s["assembly_interstrand"],
+                "assembly_intended": s["assembly_intended"],
+                "interference_mean": s["interference_mean"],
+                "interference_max": s["interference_max"],
+                "ddG_constrained": cons.get("ddG_constrained"),
+                "agreement_f1": ag.get("f1"),
+            })
+    df = pd.DataFrame(rows)
+    df.to_csv(os.path.join(OUT, "metrics_table.tsv"), sep="\t", index=False,
+              float_format="%.4f")
+    return df
+
+
+HTML = """<!doctype html><html><head><meta charset="utf-8">
+<title>Split ribozyme — secondary-structure triage</title>
+<style>
+body{{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+ max-width:980px;margin:24px auto;padding:0 18px;color:#1a202c;line-height:1.5}}
+h1{{font-size:24px;margin-bottom:2px}} h2{{font-size:17px;margin-top:30px;border-bottom:2px solid #edf0f2;padding-bottom:4px}}
+.sub{{color:#667;margin-top:0}} .verdict{{background:#f3f8f4;border-left:5px solid #2f8f4e;padding:12px 16px;border-radius:5px}}
+.warn{{background:#fff8ec;border-left:5px solid #d08700;padding:12px 16px;border-radius:5px}}
+.box{{background:#f7f8fa;border:1px solid #e6e8eb;border-radius:6px;padding:10px 14px;margin:10px 0;font-size:14px}}
+code,.mono{{font-family:SFMono-Regular,Consolas,monospace;font-size:13px}}
+img{{max-width:100%;border:1px solid #edf0f2;border-radius:6px;margin:8px 0}}
+table{{border-collapse:collapse;font-size:13px;width:100%}} th,td{{border:1px solid #e6e8eb;padding:4px 8px;text-align:right}}
+th:first-child,td:first-child{{text-align:left}} .k{{color:#2f8f4e;font-weight:600}} .b{{color:#c23b22;font-weight:600}}
+small{{color:#667}}
+</style></head><body>
+<h1>Split <i>Tetrahymena</i> ribozyme — secondary-structure triage</h1>
+<p class="sub">Does the payload/target interfere with the ribozyme core, and does the published 2006 construct that works?</p>
+{verdict}
+<h2>What the question was</h2>
+<p>Nina's sensor splits the ribozyme across two halves, each carrying part of a GFP reporter, co-localised by an mCherry
+scaffold through two antisense guides. It doesn't work. One candidate cause: the payload/target interferes with the
+ribozyme fold. We tested that with thermodynamic secondary-structure prediction (ViennaRNA), using the published 2006
+β-lactamase construct series (Hasegawa &amp; Rao) — which spans dead → fully active — as a positive control and a yardstick.</p>
+
+<div class="box"><b>Grounding — the pieces we built from (all verified against the structures/papers):</b><br>
+• Reference fold from cryo-EM structures <span class="mono">7EZ0</span> (apo) and <span class="mono">7EZ2</span> (substrate-bound):
+<b>{n_canon}</b> canonical base pairs, of which <b>{n_nested}</b> are nested (predictable) and <b>{n_pk}</b> are the
+pseudoknot + tertiary contacts (P3, P7, the L2–P5 contact — invisible to ViennaRNA, never scored as misses).<br>
+• The splice site, derived not guessed: the Rz156 guide <span class="mono">{igs}</span> pairs a 5′-exon ending
+<span class="mono">{exon_tail}</span> — the U is the splice site (G·U wobble). This occurs exactly once in <i>bla</i>, fixing the insertion at nt 156.<br>
+• Example of a synonymous-shuffle null variant (protein preserved exactly): <small>AA</small> <span class="mono">{syn_aa}</span><br>
+&nbsp;&nbsp;original <span class="mono">{syn_orig}</span><br>
+&nbsp;&nbsp;shuffled <span class="mono">{syn_shuf}</span></div>
+
+<h2>Result 1 — the metrics are trustworthy (the gate passed)</h2>
+<p>Before pointing any metric at Nina's construct, it has to reproduce the known 2006 ordering and survive a
+specificity trap. It does:</p>
+<img src="data:image/png;base64,{fig1}">
+<img src="data:image/png;base64,{fig2}">
+<img src="data:image/png;base64,{fig3}">
+<p><b>Reading these:</b> across the active series (ZAZB→LALB) the core fold, P2 and IGS availability are <i>identical</i> —
+only <span class="k">assembly</span> (how much the two halves pair together) scales with clamp length, and that tracks the
+measured activity. That is mechanistically correct: the length series buys activity by stabilising co-localisation, not by
+fixing the core. The mis-assembly control <span class="b">LBNB</span> collapses P2 to 0 and hijacks the IGS. And the dead
+point mutant <span class="b">LBrd (G264A)</span> is invisible to the robust metrics — its only movement, a 0.07 drift in core
+integrity, <i>is</i> the noise floor. So: interpret a construct's core integrity only if it moves by more than ~0.07.</p>
+
+<h2>Result 2 — where any interference would show up</h2>
+<img src="data:image/png;base64,{fig4}">
+<img src="data:image/png;base64,{fig5}">
+<p>The heatmap is the per-helix core integrity for every construct; the track localises, nucleotide by nucleotide, where the
+core gets pulled out of its fold. For Nina's construct these two figures are the actionable output — they say <i>which</i>
+region to redesign.</p>
+<div class="box"><small><b>Important caveat for reading the heatmap.</b> The absolute per-helix numbers are
+ensemble averages over the whole ~1.7 kb construct, and the large reporter depresses them — even the <i>working</i> LALB
+construct shows the long-range P4/P5 closure as a minority of its ensemble (P4 ≈ 0 in the assembled state, though it forms
+cleanly in the isolated fragment and in the bare ribozyme). So a low cell is not by itself "this helix is broken"; what
+matters is a cell that is low <i>relative to the LALB column</i>. The columns ZAZB→LALB are identical, which is the point:
+the core fold does not change across the active series — only assembly does.</small></div>
+
+<h2>Result 3 — is a payload of this size unusual? (null model)</h2>
+{null_section}
+
+<h2>Result 4 — the method's ceiling</h2>
+<img src="data:image/png;base64,{fig8}">
+<p>Folding the bare ribozyme recovers <b>{tp}/{n_nested}</b> nested reference pairs
+(F1 = {f1:.2f}) — higher than the usual "ribozyme is a hard case" fear, so the agreement metric carries real signal here.</p>
+
+<h2>Headline for Nina</h2>
+{headline}
+
+<h2>All metrics</h2>
+{table}
+<p><small>Full table: results/metrics_table.tsv · figures: results/figures/ · regenerate: <span class="mono">python report.py</span></small></p>
+<p><small>Caveats, stated plainly: this is secondary structure only — no tertiary contacts (incl. the L2–P5 contact that
+makes the 43/44 split delicate), no Mg²⁺, no co-transcriptional folding, no competing cellular RNAs. The 2006 clamp
+sequences are reconstructed from the paper's recipe, not transcribed. Interference here tells you which region to
+re-design; it is not proof of the failure mechanism.</small></p>
+</body></html>"""
+
+
+def build():
+    cache = fs.load_cache()
+    ex = example_boxes()
+    df = write_table(cache)
+
+    figs = {
+        "fig1": fig_ladder(cache), "fig2": fig_misassembly(cache),
+        "fig3": fig_specificity(cache), "fig4": fig_heatmap(cache),
+        "fig5": fig_interference(cache), "fig8": fig_arc(cache),
+    }
+    fig6 = fig_null(cache); fig7 = fig_sweep(cache)
+
+    # null section (depends on whether the null run exists)
+    if fig6:
+        null_section = (f'<img src="data:image/png;base64,{fig6}">'
+                        + (f'<img src="data:image/png;base64,{fig7}">' if fig7 else "")
+                        + "<p>If the real Bla payload sits in the bulk of the random/synonymous distributions, it is "
+                        "typical — interference is a generic length effect, and the failure is unlikely to be the payload "
+                        "sequence per se. A synonymous variant predicted cleaner than the real one is a buildable fix.</p>")
+    else:
+        null_section = ('<div class="warn">Null model not yet run. Execute '
+                        '<span class="mono">python null_model.py --n 500</span> '
+                        '(or <span class="mono">--n 60</span> for a quick look) to populate this section.</div>')
+
+    nina = build_nina()
+    if nina is not None:
+        headline = ('<div class="box">Nina\'s construct is loaded — see its row in the table and its track in Fig 5. '
+                    'Compare its assembly to the SASB/MAMB/LALB values and its core integrity drop (if any) to the '
+                    '0.07 noise floor.</div>')
+    else:
+        headline = ('<div class="warn"><b>Nina\'s sequences are not yet loaded.</b> Everything above is the validated '
+                    'yardstick. To place her construct on it, add Half A, Half B and the mCherry target to '
+                    '<span class="mono">NINA_INPUT</span> in constructs.py (or <span class="mono">load_nina_from(...)</span>), '
+                    'rerun <span class="mono">python fold_and_score.py --run-series</span> and this report. '
+                    'The two questions it will answer: <b>(1)</b> is her assembly in the SASB regime (weak but real) or the '
+                    'LBNB regime (mis-assembled, P2→0)? <b>(2)</b> does her core integrity drop by more than the 0.07 noise '
+                    'floor, and if so, where (Fig 5)?</div>')
+
+    verdict = ('<div class="verdict"><b>Bottom line.</b> The structure metrics are validated in this system: assembly '
+               'ranks the 2006 activity ladder, the mis-assembly control is caught, and a catalytically-dead point mutant '
+               'is correctly invisible. The single most discriminating quantity is <b>assembly / co-localisation</b>, '
+               'which is exactly the axis Nina\'s two short guides change relative to the 2006 clamp. That makes guide '
+               'design — not core interference — the first thing to check. Core interference is measurable too, down to a '
+               '0.07 noise floor.</div>')
+
+    html = HTML.format(
+        verdict=verdict, headline=headline, null_section=null_section,
+        table=df_to_html(df), tp=cache["ceiling"]["tp"], f1=cache["ceiling"]["f1"],
+        **ex, **figs)
+    with open(os.path.join(OUT, "report.html"), "w") as fh:
+        fh.write(html)
+    print("wrote", os.path.join(OUT, "report.html"))
+    print("wrote", os.path.join(OUT, "metrics_table.tsv"))
+    print("figures in", FIGDIR)
+
+
+def df_to_html(df):
+    show = df[df.state.isin(["AB", "AB_target"])].copy()
+    cols = ["construct", "core_nested", "p2_bpp", "assembly_interstrand",
+            "assembly_intended", "igs_available", "interference_mean",
+            "ddG_constrained", "agreement_f1"]
+    show = show[cols]
+    return show.to_html(index=False, float_format=lambda x: f"{x:.3f}", na_rep="–")
+
+
+if __name__ == "__main__":
+    build()
