@@ -332,6 +332,98 @@ def fig_arc(cache):
     return _png(fig, "fig8_arc.png")
 
 
+def fig_approaches():
+    """Side-by-side cartoon of the three architectures: 2006 vs RENDR vs Nina.
+    Answers 'compare to the way they do it here' visually."""
+    from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+    fig, axes = plt.subplots(3, 1, figsize=(9.6, 7.2))
+    seg = {"gfp": C["green"], "guide": C["amber"], "rz": C["blue"],
+           "igs": C["purple"], "bla": C["teal"], "clamp": C["red"]}
+
+    def box(ax, x, w, label, col, y=0.52, h=0.26, fs_=8.5, tcol="white"):
+        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.005",
+                     linewidth=0, facecolor=col))
+        ax.text(x + w / 2, y + h / 2, label, ha="center", va="center",
+                fontsize=fs_, color=tcol, weight="bold")
+        return x + w
+
+    def gap(ax, x, text="+"):
+        ax.text(x + 0.012, 0.65, text, ha="center", va="center", fontsize=13,
+                color=C["ink"], weight="bold")
+        return x + 0.028
+
+    def pair(ax, x0, x1, y0, y1, col):
+        ax.add_patch(FancyArrowPatch((x0, y0), (x1, y1), arrowstyle="-",
+                     linewidth=1.4, linestyle=(0, (2, 1.5)), color=col,
+                     connectionstyle="arc3,rad=-0.25"))
+
+    # ---- 2006 : Hasegawa & Rao -------------------------------------------- #
+    ax = axes[0]
+    x = 0.02
+    x = box(ax, x, 0.14, "Bla I", seg["bla"])
+    xa = box(ax, x, 0.16, "clamp (sense)", seg["clamp"])
+    x = gap(ax, xa)
+    xb = x
+    x = box(ax, x, 0.16, "clamp (antisense)", seg["clamp"])
+    x = box(ax, x, 0.22, "ribozyme 44–414", seg["rz"])
+    x = box(ax, x, 0.14, "Bla II", seg["bla"])
+    pair(ax, (xa - 0.16) + 0.08, xb + 0.08, 0.50, 0.50, seg["clamp"])
+    ax.text(0.015, 0.90, "① FEBS 2006 (Hasegawa & Rao) — ribozyme SPLIT at 43/44; "
+            "the two halves clamp EACH OTHER (no trigger). Longer clamp = more activity.",
+            fontsize=9.2, weight="bold", color=C["ink"])
+    ax.text((xa - 0.16) + 0.08, 0.30, "sense⇄antisense\nclamp (up to 211 nt)", ha="center",
+            va="top", fontsize=7.4, color=C["red"])
+
+    # ---- RENDR 2023 ------------------------------------------------------- #
+    ax = axes[1]
+    x = 0.02
+    x = box(ax, x, 0.20, "sfGFP 5′ (→Y66)", seg["gfp"])
+    xga = box(ax, x, 0.12, "guide 1", seg["guide"], tcol=C["ink"])
+    x = gap(ax, xga)
+    xgb = x
+    x = box(ax, x, 0.12, "guide 2", seg["guide"], tcol=C["ink"])
+    x = box(ax, x, 0.22, "ribozyme (split)", seg["rz"])
+    x = box(ax, x, 0.20, "sfGFP 3′", seg["gfp"])
+    # input RNA below
+    ax.add_patch(FancyBboxPatch((0.30, 0.12), 0.34, 0.14, boxstyle="round,pad=0.005",
+                 linewidth=0, facecolor=C["grey"]))
+    ax.text(0.47, 0.19, "RNA INPUT", ha="center", va="center", fontsize=8, color="white", weight="bold")
+    pair(ax, xga - 0.06, 0.37, 0.50, 0.26, seg["guide"])
+    pair(ax, xgb + 0.06, 0.57, 0.50, 0.26, seg["guide"])
+    ax.text(0.015, 0.90, "② RENDR 2023 (Gambill et al.) — ribozyme SPLIT; both guides bind an "
+            "RNA INPUT (not each other). sfGFP split at Y66. ln(FL/OD)~ΔG terms.",
+            fontsize=9.2, weight="bold", color=C["ink"])
+
+    # ---- Nina SRau50 ------------------------------------------------------ #
+    ax = axes[2]
+    x = 0.02
+    x = box(ax, x, 0.22, "sfGFP 5′ (res 1–115)", seg["gfp"])
+    xga = box(ax, x, 0.11, "guide A", seg["guide"], tcol=C["ink"])
+    x = gap(ax, xga)
+    xgb = x
+    x = box(ax, x, 0.11, "guide B", seg["guide"], tcol=C["ink"])
+    x = box(ax, x, 0.07, "IGS", seg["igs"])
+    x = box(ax, x, 0.24, "ribozyme 27–414 (INTACT)", seg["rz"], fs_=7.6)
+    x = box(ax, x, 0.14, "sfGFP 3′", seg["gfp"])
+    ax.add_patch(FancyBboxPatch((0.30, 0.12), 0.34, 0.14, boxstyle="round,pad=0.005",
+                 linewidth=0, facecolor=C["red"]))
+    ax.text(0.47, 0.19, "mCherry RNA (target)", ha="center", va="center", fontsize=8, color="white", weight="bold")
+    pair(ax, xga - 0.055, 0.37, 0.50, 0.26, C["red"])
+    pair(ax, xgb + 0.055, 0.57, 0.50, 0.26, C["red"])
+    ax.text(0.015, 0.90, "③ Nina SRau50 — RENDR-style, but ribozyme INTACT (not split) on Half B; "
+            "guides bind mCherry. Guide A grips only 37% (vs B 89%).",
+            fontsize=9.2, weight="bold", color=C["ink"])
+    ax.text(xga - 0.055, 0.03, "37% paired ✗", ha="center", fontsize=7.6, color=C["red"], weight="bold")
+    ax.text(xgb + 0.055, 0.03, "89% paired ✓", ha="center", fontsize=7.6, color=C["green"], weight="bold")
+
+    for ax in axes:
+        ax.set_xlim(0, 1.02); ax.set_ylim(0, 1.0); ax.axis("off")
+    fig.suptitle("Three ways to trigger a Tetrahymena ribozyme — same core, different co-localisation",
+                 fontsize=11, weight="bold", y=0.99)
+    fig.subplots_adjust(top=0.90, hspace=0.35)
+    return _png(fig, "fig10_approaches.png")
+
+
 # --------------------------------------------------------------------------- #
 def fs_get(cache, name, field, state="AB"):
     return cache["constructs"][name]["states"][state][field]
@@ -453,6 +545,30 @@ the core fold does not change across the active series — only assembly does.</
 <h2>Headline for Nina</h2>
 {headline}
 
+<h2>How this compares to the 2006 paper (and to RENDR)</h2>
+<p>You asked how this stacks up against the way they do it in the FEBS 2006 paper. Three
+different ways to make the same <i>Tetrahymena</i> core fire only on cue:</p>
+<img src="data:image/png;base64,{fig10}">
+<table>
+<tr><th></th><th>FEBS 2006 (Hasegawa &amp; Rao)</th><th>RENDR 2023 (Gambill)</th><th>Nina — SRau50</th></tr>
+<tr><td>ribozyme</td><td><b>split 43/44</b></td><td><b>split</b> (engineered site)</td><td><b>intact</b> (whole, on Half B)</td></tr>
+<tr><td>co-localised by</td><td>clamps that pair <b>each other</b></td><td>guides binding an <b>RNA input</b></td><td>guides binding <b>mCherry</b></td></tr>
+<tr><td>trigger</td><td>none (always on)</td><td>the RNA input</td><td>the mCherry RNA</td></tr>
+<tr><td>sets activity</td><td><b>clamp length</b> (best 211 nt, 46×)</td><td>ΔG model (R²≈0.88)</td><td>guide grip (to measure)</td></tr>
+<tr><td>reporter</td><td>β-lactamase</td><td>sfGFP split at Y66</td><td>sfGFP split ≈res 115</td></tr>
+</table>
+<div class="box"><b>The takeaway.</b> The 2006 construct is a <i>constitutive</i> two-piece ribozyme —
+its two halves clamp <i>each other</i> with a long appended duplex, there is no input, and the
+paper's whole point is that <b>a longer clamp gives more activity</b> (their winner was 211 nt,
+46× over control). That is exactly the <b>assembly axis this report's gate was validated on</b>.
+So 2006 is the <b>calibration</b>, not the template: it tells you how strong a co-localising
+duplex needs to be. <b>Nina's SRau50 is really a RENDR-style sensor</b> — guides bind an input
+(mCherry), the ribozyme reassembles only when the input is there. Judged on the 2006 scale, two
+~20-nt guides are <i>far</i> shorter than the 211-nt winner, which is consistent with the finding
+above that <b>guide A's 37% grip is the weak link</b>. If you upload RENDR's <b>Supplementary
+Tables 2–5</b> (not in the main PDF — it has only the design rules and the ΔG model) I can line up
+their exact guide / split / IGS sequences against SRau50.</div>
+
 <h2>All metrics</h2>
 {table}
 <p><small>Full table: results/metrics_table.tsv · figures: results/figures/ · regenerate: <span class="mono">python report.py</span></small></p>
@@ -472,6 +588,7 @@ def build():
         "fig1": fig_ladder(cache), "fig2": fig_misassembly(cache),
         "fig3": fig_specificity(cache), "fig4": fig_heatmap(cache),
         "fig5": fig_interference(cache), "fig8": fig_arc(cache),
+        "fig10": fig_approaches(),
     }
     fig6 = fig_null(cache); fig7 = fig_sweep(cache)
 
