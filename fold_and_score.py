@@ -90,7 +90,9 @@ def fold_state(construct: Construct, state: str, strands: list[str]) -> Fold:
     seq = "&".join(strands)
     fc = RNA.fold_compound(seq)
     mfe_struct, mfe = fc.mfe()
-    fc.exp_params_rescale(mfe)
+    # Guard the ViennaRNA cofold energy sentinel (two fully non-interacting
+    # strands): the structure is valid but the energy is ~1e5; don't rescale by it.
+    fc.exp_params_rescale(mfe if abs(mfe) < 1e4 else 0.0)
     _, efe = fc.pf()
     bpp = np.array(fc.bpp())
     concat = "".join(strands)
