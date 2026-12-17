@@ -9,3 +9,6 @@ slurm-*.out
 # scratch run logs
 *.log
 report_rebuild.log
+
+# handoff bundle (contains private sequence data)
+handoff/
