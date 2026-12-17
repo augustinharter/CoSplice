@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 
 import fold_and_score as fs
+import structure_3d as s3d
 import reference_structure as refmod
 from constructs import (build_2006_series, build_nina, BLA, RZ5_RZ156, IGS_RZ156,
                         BLA_SPLICE, all_constructs)
@@ -573,7 +574,10 @@ th:first-child,td:first-child{{text-align:left}}
 .big{{background:#f3f8f4;border-left:5px solid #2f8f4e;padding:9px 13px;border-radius:5px;margin:8px 0}}
 .gloss{{background:#fffdf5;border:1px solid #f0e6c8;border-radius:6px;padding:8px 12px;font-size:13px}}
 small{{color:#667}}
-</style></head><body>
+{css3d}
+</style>
+<script>{mol3d}</script>
+</head><body>
 <h1>Split ribozyme — does the fold prediction tell us anything?</h1>
 <p class="sub">ViennaRNA triage of Nina's SRau50 sensor vs the 2006 β-lactamase series. Four questions, short answers.</p>
 
@@ -585,6 +589,12 @@ small{{color:#667}}
 • <b>core integrity</b> = how much of the ribozyme's catalytic centre folds correctly. Higher = better.<br>
 • <b>assembly</b> = how strongly the two halves stick together.<br>
 • <b>P2</b> = one specific helix in the ribozyme that must form for it to work.</div>
+
+<h2>0 · What you are looking at</h2>
+<p>The ribozyme, from the real cryo-EM structure (PDB 7EZ2). Rotate it. This is the thing every number below is about.</p>
+{v_anatomy}
+<ul><li><b>P2</b> is a hairpin sticking out on the surface. The 2006 paper cut the ribozyme right at its tip (red dots) — that is why P2 re-forming tells you the two halves found each other.</li>
+<li>The <b>pseudoknots</b> (P3, P7) are long-range contacts that tie distant parts together. ViennaRNA cannot predict these at all — worth seeing why.</li></ul>
 
 <h2>1 · Are the ViennaRNA folds meaningful?</h2>
 <ul>
@@ -599,19 +609,22 @@ small{{color:#667}}
 <h2>2 · Nina's predicted structure vs the papers' constructs</h2>
 <ul>
 <li>Nina's ribozyme core folds <b>roughly as well as the working 2006 one</b> — core {nina_core:.2f} vs LALB {lalb_core:.2f}. Only just outside noise.</li>
-<li><span class="no">The real difference is assembly</span>: 2006's working design sticks together with <b>{lalb_asm:.0f}</b> predicted pairs, Nina's with <b>{nina_asm:.0f}</b>.</li>
+<li><span class="no">The halves are held together far more weakly</span>: the 2006 working design pairs its two halves directly with <b>{lalb_asm:.0f}</b> predicted base pairs; Nina's direct half-to-half pairing is <b>{nina_asm:.0f}</b> — and in the ON state it drops to <b>~0</b>, because her halves are meant to be bridged <i>by mCherry</i>, not by each other.</li>
 <li><span class="no">mCherry binding hurts the core</span>: P2 drops {nina_p2_ab:.2f} → <b>{nina_p2_on:.2f}</b>, interference doubles {nina_i_ab:.2f} → <b>{nina_i_on:.2f}</b>.</li>
 <li>Guide A only <b>{ga:.0f}%</b> stuck to mCherry vs guide B's <b>{gb:.0f}%</b> — lopsided, the weak link.</li>
 </ul>
+{v_nina}
 <table>
-<tr><th>construct</th><th>core</th><th>P2</th><th>assembly</th><th>interference</th></tr>
+<tr><th>construct</th><th>core</th><th>P2</th><th>half-to-half pairing</th><th>interference</th></tr>
 <tr><td>LALB — 2006, <b>works</b></td><td>{lalb_core:.2f}</td><td>{lalb_p2:.2f}</td><td>{lalb_asm:.0f}</td><td>{lalb_i:.2f}</td></tr>
 <tr><td>ZAZB — 2006, <b>dead</b></td><td>{zazb_core:.2f}</td><td>{zazb_p2:.2f}</td><td>{zazb_asm:.0f}</td><td>{zazb_i:.2f}</td></tr>
-<tr><td>Nina SRau50 — ON state</td><td>{nina_core:.2f}</td><td>{nina_p2_on:.2f}</td><td>{nina_asm:.0f}</td><td>{nina_i_on:.2f}</td></tr>
+<tr><td>Nina SRau50 — ON state</td><td>{nina_core:.2f}</td><td>{nina_p2_on:.2f}</td><td>{nina_asm_on:.2f}*</td><td>{nina_i_on:.2f}</td></tr>
 </table>
+<p><small>* <b>Not a like-for-like comparison.</b> In the 2006 design the two halves clamp <i>each other</i>, so this number <i>is</i> the mechanism. In Nina's design they are bridged by mCherry, so direct half-to-half pairing is expected to be near zero — the comparable readout is guide engagement with the target (37% / 89% above). Her only designed direct contact is a 6-bp toehold.</small></p>
 {d2}
 
 <h2>3 · How do all the structures compare to the cryo-EM?</h2>
+{v_accuracy}
 <img src="data:image/png;base64,{fig12}">
 <ul>
 <li>Bare ribozyme, nothing attached: <b>F1 {f1:.2f}</b>. That's the ceiling — the best this method can do here.</li>
@@ -667,6 +680,11 @@ def build():
     fig9 = fig_nina(cache)
 
     # ---- Nina numbers --------------------------------------------------- #
+    try:
+        views, _s3d = s3d.build_views()
+    except Exception as e:
+        print("3D views unavailable:", e); views = {}
+
     nina = build_nina()
     ga = gb = float("nan")
     if nina is not None and os.path.exists(os.path.join(OUT, "nina.pkl")):
@@ -769,7 +787,11 @@ def build():
         nina_asm=g("Nina", "assembly_interstrand", "AB"),
         nina_f1=g("Nina", "agreement_f1", "AB_target"),
         ga=ga, gb=gb,
-        d1=d1, d2=d2, d3=d3, d4=d4, d5=d5, fig12=figs["fig12"])
+        d1=d1, d2=d2, d3=d3, d4=d4, d5=d5, fig12=figs["fig12"],
+        nina_asm_on=g("Nina", "assembly_interstrand", "AB_target"),
+        css3d=s3d.CSS_3D, mol3d=s3d.load_3dmol(),
+        v_anatomy=views.get("anatomy", ""), v_accuracy=views.get("accuracy", ""),
+        v_nina=views.get("nina", ""))
     with open(os.path.join(OUT, "report.html"), "w") as fh:
         fh.write(html)
     print("wrote", os.path.join(OUT, "report.html"))

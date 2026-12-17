@@ -12,3 +12,6 @@ report_rebuild.log
 
 # handoff task file (contains private unpublished sequences)
 SRau50_TASK.txt
+
+# vendored third-party viewer lib (see structure_3d.py for the fetch command)
+vendor/
