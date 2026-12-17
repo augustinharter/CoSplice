@@ -522,114 +522,129 @@ def write_table(cache):
               float_format="%.4f")
     return df
 
+def fig_f1(cache, df):
+    """How close each predicted fold is to the cryo-EM structure (F1)."""
+    rows = [("bare ribozyme\n(no payload)", cache["ceiling"]["f1"], C["blue"])]
+    pick = {"LALB": "LALB\n(2006, works)", "ZAZB": "ZAZB\n(2006, dead)",
+            "LBrdel": "LBrdel\n(2006, wrecked)"}
+    for k, lab in pick.items():
+        v = df[(df.construct == k) & (df.state == "AB")]["agreement_f1"]
+        if len(v):
+            rows.append((lab, float(v.iloc[0]), C["grey"]))
+    v = df[(df.construct == "Nina") & (df.state == "AB_target")]["agreement_f1"]
+    if len(v):
+        rows.append(("Nina SRau50\n(ON state)", float(v.iloc[0]), C["amber"]))
+    labs = [r[0] for r in rows]; vals = [r[1] for r in rows]; cols = [r[2] for r in rows]
+    fig, ax = plt.subplots(figsize=(8.2, 2.9))
+    ax.bar(range(len(vals)), vals, color=cols)
+    for i, v in enumerate(vals):
+        ax.text(i, v + 0.02, f"{v:.2f}", ha="center", fontsize=9, weight="bold")
+    ax.axhline(cache["ceiling"]["f1"], color=C["blue"], lw=1.0, ls="--")
+    ax.text(len(vals) - 0.4, cache["ceiling"]["f1"] + 0.015, "best possible here",
+            ha="right", fontsize=7.5, color=C["blue"])
+    ax.set_xticks(range(len(labs))); ax.set_xticklabels(labs, fontsize=8)
+    ax.set_ylabel("match to cryo-EM (F1)", fontsize=9)
+    ax.set_ylim(0, 1.0)
+    _style(ax)
+    ax.set_title("How well does each predicted fold match the real cryo-EM structure?",
+                 fontsize=10, loc="left", weight="bold")
+    fig.tight_layout()
+    return _png(fig, "fig12_f1.png")
+
 
 HTML = """<!doctype html><html><head><meta charset="utf-8">
 <title>Split ribozyme — secondary-structure triage</title>
 <style>
 body{{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
- max-width:980px;margin:24px auto;padding:0 18px;color:#1a202c;line-height:1.5}}
-h1{{font-size:24px;margin-bottom:2px}} h2{{font-size:17px;margin-top:30px;border-bottom:2px solid #edf0f2;padding-bottom:4px}}
-.sub{{color:#667;margin-top:0}} .verdict{{background:#f3f8f4;border-left:5px solid #2f8f4e;padding:12px 16px;border-radius:5px}}
-.warn{{background:#fff8ec;border-left:5px solid #d08700;padding:12px 16px;border-radius:5px}}
-.box{{background:#f7f8fa;border:1px solid #e6e8eb;border-radius:6px;padding:10px 14px;margin:10px 0;font-size:14px}}
-code,.mono{{font-family:SFMono-Regular,Consolas,monospace;font-size:13px}}
-img{{max-width:100%;border:1px solid #edf0f2;border-radius:6px;margin:8px 0}}
-table{{border-collapse:collapse;font-size:13px;width:100%}} th,td{{border:1px solid #e6e8eb;padding:4px 8px;text-align:right}}
-th:first-child,td:first-child{{text-align:left}} .k{{color:#2f8f4e;font-weight:600}} .b{{color:#c23b22;font-weight:600}}
+ max-width:820px;margin:20px auto;padding:0 16px;color:#1a202c;line-height:1.45;font-size:15px}}
+h1{{font-size:21px;margin-bottom:2px}}
+h2{{font-size:16px;margin-top:26px;border-bottom:2px solid #edf0f2;padding-bottom:3px}}
+.sub{{color:#667;margin-top:0;font-size:13px}}
+ul{{margin:6px 0 6px 0;padding-left:20px}} li{{margin:3px 0}}
+.yes{{color:#2f8f4e;font-weight:700}} .no{{color:#c23b22;font-weight:700}} .meh{{color:#d08700;font-weight:700}}
+details{{margin:6px 0 10px 0;background:#f7f8fa;border:1px solid #e6e8eb;border-radius:6px;padding:7px 11px}}
+details summary{{cursor:pointer;color:#2b6cb0;font-size:13px;font-weight:600}}
+details[open]{{padding-bottom:10px}} details p,details li{{font-size:13.5px}}
+code,.mono{{font-family:SFMono-Regular,Consolas,monospace;font-size:12.5px;background:#eef1f4;padding:0 3px;border-radius:3px}}
+img{{max-width:100%;border:1px solid #edf0f2;border-radius:6px;margin:6px 0}}
+table{{border-collapse:collapse;font-size:13px;width:100%;margin:8px 0}}
+th,td{{border:1px solid #e6e8eb;padding:3px 7px;text-align:right}}
+th:first-child,td:first-child{{text-align:left}}
+.big{{background:#f3f8f4;border-left:5px solid #2f8f4e;padding:9px 13px;border-radius:5px;margin:8px 0}}
+.gloss{{background:#fffdf5;border:1px solid #f0e6c8;border-radius:6px;padding:8px 12px;font-size:13px}}
 small{{color:#667}}
 </style></head><body>
-<h1>Split <i>Tetrahymena</i> ribozyme — secondary-structure triage</h1>
-<p class="sub">Does the payload/target interfere with the ribozyme core, and does the published 2006 construct that works?</p>
-{verdict}
-<h2>What the question was</h2>
-<p>Nina's sensor splits the ribozyme across two halves, each carrying part of a GFP reporter, co-localised by an mCherry
-scaffold through two antisense guides. It doesn't work. One candidate cause: the payload/target interferes with the
-ribozyme fold. We tested that with thermodynamic secondary-structure prediction (ViennaRNA), using the published 2006
-β-lactamase construct series (Hasegawa &amp; Rao) — which spans dead → fully active — as a positive control and a yardstick.</p>
+<h1>Split ribozyme — does the fold prediction tell us anything?</h1>
+<p class="sub">ViennaRNA triage of Nina's SRau50 sensor vs the 2006 β-lactamase series. Four questions, short answers.</p>
 
-<div class="box"><b>Grounding — the pieces we built from (all verified against the structures/papers):</b><br>
-• Reference fold from cryo-EM structures <span class="mono">7EZ0</span> (apo) and <span class="mono">7EZ2</span> (substrate-bound):
-<b>{n_canon}</b> canonical base pairs, of which <b>{n_nested}</b> are nested (predictable) and <b>{n_pk}</b> are the
-pseudoknot + tertiary contacts (P3, P7, the L2–P5 contact — invisible to ViennaRNA, never scored as misses).<br>
-• The splice site, derived not guessed: the Rz156 guide <span class="mono">{igs}</span> pairs a 5′-exon ending
-<span class="mono">{exon_tail}</span> — the U is the splice site (G·U wobble). This occurs exactly once in <i>bla</i>, fixing the insertion at nt 156.<br>
-• Example of a synonymous-shuffle null variant (protein preserved exactly): <small>AA</small> <span class="mono">{syn_aa}</span><br>
-&nbsp;&nbsp;original <span class="mono">{syn_orig}</span><br>
-&nbsp;&nbsp;shuffled <span class="mono">{syn_shuf}</span></div>
+<div class="gloss"><b>Words used below</b><br>
+• <b>yardstick</b> = a set of constructs from the 2006 paper where we already know which ones work in the lab. We test our computer predictions on those first. If the predictions get the known answers right, we trust them on Nina's.<br>
+• <b>ViennaRNA</b> = software that predicts how an RNA folds (which bits stick to which bits).<br>
+• <b>cryo-EM structure</b> = the real, experimentally-measured 3D shape of the ribozyme. Ground truth.<br>
+• <b>F1</b> = score 0–1 for how many of the real base pairs the prediction got right. 1 = perfect.<br>
+• <b>core integrity</b> = how much of the ribozyme's catalytic centre folds correctly. Higher = better.<br>
+• <b>assembly</b> = how strongly the two halves stick together.<br>
+• <b>P2</b> = one specific helix in the ribozyme that must form for it to work.</div>
 
-<h2>Result 1 — the metrics are trustworthy (the gate passed)</h2>
-<p>Before pointing any metric at Nina's construct, it has to reproduce the known 2006 ordering and survive a
-specificity trap. It does:</p>
-<img src="data:image/png;base64,{fig1}">
-<img src="data:image/png;base64,{fig2}">
-<img src="data:image/png;base64,{fig3}">
-<p><b>Reading these:</b> across the active series (ZAZB→LALB) the core fold, P2 and IGS availability are <i>identical</i> —
-only <span class="k">assembly</span> (how much the two halves pair together) scales with clamp length, and that tracks the
-measured activity. That is mechanistically correct: the length series buys activity by stabilising co-localisation, not by
-fixing the core. The mis-assembly control <span class="b">LBNB</span> collapses P2 to 0 and hijacks the IGS. And the dead
-point mutant <span class="b">LBrd (G264A)</span> is invisible to the robust metrics — its only movement, a 0.07 drift in core
-integrity, <i>is</i> the noise floor. So: interpret a construct's core integrity only if it moves by more than ~0.07.</p>
+<h2>1 · Are the ViennaRNA folds meaningful?</h2>
+<ul>
+<li><span class="yes">Mostly yes</span> — good enough to rank designs, not good enough to trust any single number.</li>
+<li>Predicts <b>{tp}/{n_nested}</b> of the real cryo-EM base pairs correctly (<b>F1 {f1:.2f}</b>). Better than feared for a ribozyme.</li>
+<li>It passed a blind test on the 2006 yardstick: got the known working/dead order right.</li>
+<li><b>But:</b> noise floor is <b>0.07</b>. Any core-integrity difference smaller than that = meaningless.</li>
+<li><b>Blind spots:</b> no 3D contacts, no Mg²⁺, no P1 helix in cis. So it sees <i>assembly</i> well, <i>catalysis</i> not at all.</li>
+</ul>
+{d1}
 
-<h2>Result 2 — where any interference would show up</h2>
-<img src="data:image/png;base64,{fig4}">
-<img src="data:image/png;base64,{fig5}">
-<p>The heatmap is the per-helix core integrity for every construct; the track localises, nucleotide by nucleotide, where the
-core gets pulled out of its fold. For Nina's construct these two figures are the actionable output — they say <i>which</i>
-region to redesign.</p>
-<div class="box"><small><b>Important caveat for reading the heatmap.</b> The absolute per-helix numbers are
-ensemble averages over the whole ~1.7 kb construct, and the large reporter depresses them — even the <i>working</i> LALB
-construct shows the long-range P4/P5 closure as a minority of its ensemble (P4 ≈ 0 in the assembled state, though it forms
-cleanly in the isolated fragment and in the bare ribozyme). So a low cell is not by itself "this helix is broken"; what
-matters is a cell that is low <i>relative to the LALB column</i>. The columns ZAZB→LALB are identical, which is the point:
-the core fold does not change across the active series — only assembly does.</small></div>
-
-<h2>Result 3 — is a payload of this size unusual? (null model)</h2>
-{null_section}
-
-<h2>Result 4 — the method's ceiling</h2>
-<img src="data:image/png;base64,{fig8}">
-<p>Folding the bare ribozyme recovers <b>{tp}/{n_nested}</b> nested reference pairs
-(F1 = {f1:.2f}) — higher than the usual "ribozyme is a hard case" fear, so the agreement metric carries real signal here.</p>
-
-<h2>Headline for Nina</h2>
-{headline}
-
-<h2>How this compares to the 2006 paper (and to RENDR)</h2>
-<p>You asked how this stacks up against the way they do it in the FEBS 2006 paper. Three
-different ways to make the same <i>Tetrahymena</i> core fire only on cue:</p>
-<img src="data:image/png;base64,{fig10}">
+<h2>2 · Nina's predicted structure vs the papers' constructs</h2>
+<ul>
+<li>Nina's ribozyme core folds <b>roughly as well as the working 2006 one</b> — core {nina_core:.2f} vs LALB {lalb_core:.2f}. Only just outside noise.</li>
+<li><span class="no">The real difference is assembly</span>: 2006's working design sticks together with <b>{lalb_asm:.0f}</b> predicted pairs, Nina's with <b>{nina_asm:.0f}</b>.</li>
+<li><span class="no">mCherry binding hurts the core</span>: P2 drops {nina_p2_ab:.2f} → <b>{nina_p2_on:.2f}</b>, interference doubles {nina_i_ab:.2f} → <b>{nina_i_on:.2f}</b>.</li>
+<li>Guide A only <b>{ga:.0f}%</b> stuck to mCherry vs guide B's <b>{gb:.0f}%</b> — lopsided, the weak link.</li>
+</ul>
 <table>
-<tr><th></th><th>FEBS 2006 (Hasegawa &amp; Rao)</th><th>RENDR 2023 (Gambill)</th><th>Nina — SRau50</th></tr>
-<tr><td>ribozyme</td><td><b>split 43/44</b></td><td><b>split</b> (engineered site)</td><td><b>intact</b> (whole, on Half B)</td></tr>
-<tr><td>co-localised by</td><td>clamps that pair <b>each other</b></td><td>guides binding an <b>RNA input</b></td><td>guides binding <b>mCherry</b></td></tr>
-<tr><td>trigger</td><td>none (always on)</td><td>the RNA input</td><td>the mCherry RNA</td></tr>
-<tr><td>sets activity</td><td><b>clamp length</b> (best 211 nt, 46×)</td><td>ΔG model (R²≈0.88)</td><td>guide grip (to measure)</td></tr>
-<tr><td>reporter</td><td>β-lactamase</td><td>sfGFP split at Y66</td><td>sfGFP split ≈res 115</td></tr>
+<tr><th>construct</th><th>core</th><th>P2</th><th>assembly</th><th>interference</th></tr>
+<tr><td>LALB — 2006, <b>works</b></td><td>{lalb_core:.2f}</td><td>{lalb_p2:.2f}</td><td>{lalb_asm:.0f}</td><td>{lalb_i:.2f}</td></tr>
+<tr><td>ZAZB — 2006, <b>dead</b></td><td>{zazb_core:.2f}</td><td>{zazb_p2:.2f}</td><td>{zazb_asm:.0f}</td><td>{zazb_i:.2f}</td></tr>
+<tr><td>Nina SRau50 — ON state</td><td>{nina_core:.2f}</td><td>{nina_p2_on:.2f}</td><td>{nina_asm:.0f}</td><td>{nina_i_on:.2f}</td></tr>
 </table>
-<div class="box"><b>The takeaway.</b> The 2006 construct is a <i>constitutive</i> two-piece ribozyme —
-its two halves clamp <i>each other</i> with a long appended duplex, there is no input, and the
-paper's whole point is that <b>a longer clamp gives more activity</b> (their winner was 211 nt,
-46× over control). That is exactly the <b>assembly axis this report's gate was validated on</b>.
-So 2006 is the <b>calibration</b>, not the template: it tells you how strong a co-localising
-duplex needs to be. <b>Nina's SRau50 is really a RENDR-style sensor</b> — guides bind an input
-(mCherry), the ribozyme reassembles only when the input is there. Judged on the 2006 scale, two
-~20-nt guides are <i>far</i> shorter than the 211-nt winner, which is consistent with the finding
-above that <b>guide A's 37% grip is the weak link</b>. If you upload RENDR's <b>Supplementary
-Tables 2–5</b> (not in the main PDF — it has only the design rules and the ΔG model) I can line up
-their exact guide / split / IGS sequences against SRau50.</div>
+{d2}
 
-<h2>SRau50 through RENDR's own design model</h2>
-<p>With RENDR's Supplementary Tables in hand, we can go further than the schematic: line your
-sequences up against RENDR's parts and run RENDR's published ΔG model on your guides.</p>
-{rendr_section}
+<h2>3 · How do all the structures compare to the cryo-EM?</h2>
+<img src="data:image/png;base64,{fig12}">
+<ul>
+<li>Bare ribozyme, nothing attached: <b>F1 {f1:.2f}</b>. That's the ceiling — the best this method can do here.</li>
+<li>Add a big payload and <b>every</b> construct drops to ~0.72, working and broken alike.</li>
+<li><span class="meh">So F1 does NOT tell you if a design works.</span> It only flags the catastrophically broken one (LBrdel, 0.29).</li>
+<li>Nina sits at <b>{nina_f1:.2f}</b> — normal. Her fold is not unusually wrong vs the cryo-EM.</li>
+</ul>
+{d3}
 
-<h2>All metrics</h2>
-{table}
-<p><small>Full table: results/metrics_table.tsv · figures: results/figures/ · regenerate: <span class="mono">python report.py</span></small></p>
-<p><small>Caveats, stated plainly: this is secondary structure only — no tertiary contacts (incl. the L2–P5 contact that
-makes the 43/44 split delicate), no Mg²⁺, no co-transcriptional folding, no competing cellular RNAs. The 2006 clamp
-sequences are reconstructed from the paper's recipe, not transcribed. Interference here tells you which region to
-re-design; it is not proof of the failure mechanism.</small></p>
+<h2>4 · Can we use ViennaRNA to validate designs? (the practical bit)</h2>
+<ul>
+<li><span class="yes">Yes — for co-localisation / assembly.</span> That's the one number that tracked real lab activity across the 2006 series.</li>
+<li><span class="no">No — for "will it catalyse".</span> A catalytically dead point mutant (G264A) looked <b>identical</b> to the working one.</li>
+<li>Rules of thumb:
+<ul>
+<li>Compare designs <b>against each other</b>, never read an absolute number.</li>
+<li>Ignore core differences <b>&lt; 0.07</b>.</li>
+<li>Always fold the <b>whole</b> construct — a guide can look fine alone and be sequestered in context (exactly Nina's guide A).</li>
+<li>Check the <b>ON vs OFF</b> states separately — Nina's core only breaks once mCherry binds.</li>
+</ul></li>
+</ul>
+{d4}
+
+<h2>What to do about Nina's construct</h2>
+<div class="big">
+<b>1. Free guide A.</b> Sequence is correct (100% match to mCherry, right 5-nt gap) — it's just stuck to the sfGFP 5′ exon next to it. Add a spacer.<br>
+<b>2. Try a deeper split site.</b> SRau50 uses RENDR's split-15, the shallowest — ribozyme stays whole on Half B, so OFF state leaks.<br>
+<b>3. Check the GFP split.</b> Split at ≈res 116; RENDR validated res 66 (the chromophore), which keeps both halves dark when off.
+</div>
+{d5}
+
+<p><small>Generated by <span class="mono">python report.py</span> · full numbers in results/metrics_table.tsv · figures in results/figures/<br>
+Caveats: secondary structure only — no 3D contacts, no Mg²⁺, no co-transcriptional folding, no competing cellular RNAs. 2006 clamp sequences are reconstructed from the paper's recipe.</small></p>
 </body></html>"""
 
 
@@ -638,141 +653,123 @@ def build():
     ex = example_boxes()
     df = write_table(cache)
 
+    def g(con, field, state="AB"):
+        v = df[(df.construct == con) & (df.state == state)][field]
+        return float(v.iloc[0]) if len(v) else float("nan")
+
     figs = {
         "fig1": fig_ladder(cache), "fig2": fig_misassembly(cache),
         "fig3": fig_specificity(cache), "fig4": fig_heatmap(cache),
         "fig5": fig_interference(cache), "fig8": fig_arc(cache),
-        "fig10": fig_approaches(),
+        "fig10": fig_approaches(), "fig12": fig_f1(cache, df),
     }
     fig6 = fig_null(cache); fig7 = fig_sweep(cache)
+    fig9 = fig_nina(cache)
 
-    # null section (depends on whether the null run exists)
+    # ---- Nina numbers --------------------------------------------------- #
+    nina = build_nina()
+    ga = gb = float("nan")
+    if nina is not None and os.path.exists(os.path.join(OUT, "nina.pkl")):
+        import pickle
+        nd = pickle.load(open(os.path.join(OUT, "nina.pkl"), "rb"))
+        gt = nd["guide_target"]
+        ga = gt.get("guide_a", {}).get("frac_to_target", float("nan")) * 100
+        gb = gt.get("guide_b", {}).get("frac_to_target", float("nan")) * 100
+
+    # ---- expandable details --------------------------------------------- #
+    d1 = ('<details><summary>Show me the evidence it works</summary>'
+          '<p><b>The blind test (gate):</b> before touching Nina\'s construct, the metrics had to '
+          'reproduce the 2006 paper\'s known lab results. They did:</p><ul>'
+          '<li><b>Activity ladder</b> — the 4 working constructs get more active as their clamp gets longer. '
+          'Predicted assembly follows exactly: 47 → 90 → 149 → 259.</li>'
+          '<li><b>Mis-assembly caught</b> — LBNB (clamp in wrong orientation) collapses: P2 → 0.00.</li>'
+          '<li><b>Specificity trap passed</b> — LBrd is a dead point mutant that should look structurally '
+          'normal. It does. Its tiny 0.07 wobble defines our noise floor.</li></ul>'
+          f'<img src="data:image/png;base64,{figs["fig1"]}">'
+          f'<img src="data:image/png;base64,{figs["fig2"]}">'
+          f'<img src="data:image/png;base64,{figs["fig3"]}">'
+          '<p><b>Against the cryo-EM:</b> green = predicted correctly, purple = 3D contacts ViennaRNA '
+          'physically cannot predict (never counted as misses).</p>'
+          f'<img src="data:image/png;base64,{figs["fig8"]}"></details>')
+
+    null_txt = ""
     if fig6:
-        # concrete finding: where does the real Bla payload sit in each arm?
         try:
             dfn = pd.read_csv(os.path.join(OUT, "null_Bla.csv"))
-            realv = fs_get(cache, "LALB", "core_nested")
+            realv = g("LALB", "core_nested")
             pcts = {a: (dfn[dfn.arm == a]["core_nested"].dropna() < realv).mean() * 100
                     for a in ("random", "synonymous", "dinuc")}
             pct_txt = ", ".join(f"{a} {p:.0f}th" for a, p in pcts.items())
         except Exception:
             pct_txt = "mid-distribution"
-        null_section = (f'<img src="data:image/png;base64,{fig6}">'
-                        + (f'<img src="data:image/png;base64,{fig7}">' if fig7 else "")
-                        + f"<p><b>The real β-lactamase payload is typical</b> — it sits at the "
-                        f"{pct_txt} percentile of the matched random / synonymous / dinucleotide "
-                        "distributions (z ≈ 0). Core integrity ≈ 0.75 is simply the base rate for any "
-                        "sequence of this length and composition, so for the construct that <i>works</i> "
-                        "(LALB) a typical payload is fine. That is strong evidence the failure is not "
-                        "payload-sequence interference. The length sweep shows interference rising with "
-                        "payload length, so the structural knob is a <b>shorter / differently-split "
-                        "payload</b>, not a different sequence.</p>")
-    else:
-        null_section = ('<div class="warn">Null model not yet run. Execute '
-                        '<span class="mono">python null_model.py --n 500</span> '
-                        '(or <span class="mono">--n 60</span> for a quick look) to populate this section.</div>')
+        null_txt = ('<p><b>Is the payload sequence to blame? No.</b> We folded ~500 fake payloads '
+                    f'(random / synonymous / shuffled). The real one sits at the {pct_txt} percentile — '
+                    'completely typical. Core ≈ 0.75 is just the base rate for <i>any</i> sequence this long. '
+                    'Length matters more than sequence.</p>'
+                    f'<img src="data:image/png;base64,{fig6}">'
+                    + (f'<img src="data:image/png;base64,{fig7}">' if fig7 else ""))
 
-    # RENDR comparison (if the json exists)
-    rendr_section = ""
+    d2 = ('<details><summary>Where exactly does Nina\'s core get disturbed?</summary>'
+          '<p>Per-helix map (heatmap) and nucleotide-by-nucleotide track. Read Nina\'s column '
+          '<b>relative to LALB</b>, not as absolute numbers — the big reporter depresses everything.</p>'
+          f'<img src="data:image/png;base64,{figs["fig4"]}">'
+          f'<img src="data:image/png;base64,{figs["fig5"]}">'
+          + (f'<img src="data:image/png;base64,{fig9}">' if fig9 else "")
+          + null_txt + '</details>')
+
+    d3 = ('<details><summary>Why does everything drop to ~0.72?</summary>'
+          '<p>Two reasons, both expected:</p><ul>'
+          '<li><b>Ensemble dilution</b> — in a ~1.7 kb construct the ribozyme is a small part of a big '
+          'molecule, so each individual helix is present in a smaller fraction of the predicted ensemble. '
+          'Even the <i>working</i> LALB shows its long-range P4/P5 closure as a minority state.</li>'
+          '<li><b>Pseudoknots</b> — P3 and P7 are 3D contacts ViennaRNA cannot represent at all. We exclude '
+          'them from scoring rather than count them as failures.</li></ul>'
+          '<p>Net effect: F1 is a sanity check ("is this fold roughly sane?"), not a design metric.</p></details>')
+
+    d4 = ('<details><summary>What each metric is actually good for</summary>'
+          '<table><tr><th>metric</th><th>trust it?</th><th>why</th></tr>'
+          '<tr><td>assembly</td><td>yes</td><td>only thing that tracked real activity across the 2006 ladder</td></tr>'
+          '<tr><td>P2 reconstitution</td><td>yes</td><td>cleanly catches mis-assembly (went to 0.00 for LBNB)</td></tr>'
+          '<tr><td>guide engagement</td><td>yes</td><td>context-aware; caught Nina\'s guide A being sequestered</td></tr>'
+          '<tr><td>core integrity</td><td>only if Δ&gt;0.07</td><td>noise floor set by the dead mutant</td></tr>'
+          '<tr><td>F1 vs cryo-EM</td><td>sanity only</td><td>same for working and broken designs</td></tr>'
+          '<tr><td>anything catalytic</td><td>no</td><td>dead G264A mutant looked perfectly normal</td></tr>'
+          '</table></details>')
+
+    # RENDR / approach comparison
+    d5_parts = [f'<img src="data:image/png;base64,{figs["fig10"]}">']
     try:
         import json
         rc = json.load(open(os.path.join(OUT, "rendr_compare.json")))
         fig11 = fig_rendr(rc)
-        d = rc["dG"]
-        limit = rc["limiting_guide"]
-        rendr_section = (
+        d5_parts.append(
+            '<p><b>SRau50 is built from RENDR\'s own parts</b> — ribozyme verbatim, '
+            '<span class="mono">P1_loop_03</span>, and the <span class="mono">Stem_01/Stem_02</span> toehold. '
+            'It is RENDR\'s split-15 design retargeted to mCherry.</p>'
             f'<img src="data:image/png;base64,{fig11}">'
-            '<p>Your SRau50 isn\'t just RENDR-<i>like</i> — it is <b>built from RENDR\'s own parts</b>: the '
-            'ribozyme is RENDR\'s <span class="mono">Ribozyme</span> verbatim, the IGS carries RENDR\'s '
-            '<span class="mono">P1_loop_03</span>, and the guides are bracketed by RENDR\'s '
-            '<span class="mono">Stem_01/Stem_02</span> 6-bp toehold. It is RENDR\'s <b>split-15</b> toehold '
-            'design (pJEC759), with the guides retargeted to mCherry.</p>'
-            '<div class="box"><b>The good news — the guide design is right.</b> Both guides are clean '
-            f'reverse-complements of adjacent mCherry windows (nt 297–347 and 352–402) with exactly the '
-            f'<b>5-nt gap</b> RENDR prescribes (Note 1, rule 3). So guide A\'s weak engagement in the folded '
-            'construct (37% vs B\'s 89%) is <b>not a bad guide sequence</b> — it is <b>sequestered by the '
-            'sfGFP 5′ exon it is fused to</b>. The fix is a spacer or a short restructure between the exon and '
-            'guide A, not a different target window.</div>'
-            '<div class="box"><b>Two architectural choices worth revisiting (both differ from validated RENDR):</b>'
-            f'<br>• <b>Split-15 is the shallowest</b> of RENDR\'s functional split sites. At split-15 the '
-            'catalytic core stays essentially whole on Half B, so the ribozyme is competent on its own and '
-            'input-dependence rests only on recruiting the Half-A exon — which tends toward a leakier OFF '
-            'state. RENDR\'s own data show split-site choice swings fold-activation a lot. <b>Testing a deeper '
-            'split</b> (which physically breaks the core, so neither half is active alone) is the highest-'
-            'leverage experiment.<br>'
-            f'• <b>sfGFP is split at ≈res {rc["gfp_split_residue"]}</b>, ~50 residues past RENDR\'s split at the '
-            '<b>Y66 chromophore</b>. RENDR\'s choice keeps both halves dark alone; a downstream split can leave '
-            'the chromophore intact on the 5′ half and raise background.</div>'
-            '<div class="box"><b>RENDR\'s thermodynamic model on your sequences.</b> '
-            'ln(FL/OD) ~ ΔG<sub>GuideA</sub> + ΔG<sub>GuideB</sub> + ΔG<sub>input</sub> − ΔG<sub>ED</sub>. '
-            f'The guide·mCherry extended duplex is strong (ΔG<sub>ED</sub> = {d["ED"]:.0f} kcal/mol), which is '
-            f'what drives activation; of the two guides, <b>guide {limit}</b> forms the weaker duplex with the '
-            'target in isolation. In the assembled construct it is guide A that loses engagement — so the two '
-            'measurements agree that <b>co-localisation is the limiting step</b>, consistent with everything '
-            'above and with the 2006 lesson that co-localisation strength sets activity.</div>')
+            '<p><b>The 2006 paper is the calibration, not the template.</b> Its halves clamp <i>each other</i> '
+            '(no trigger, always on) and longer clamp = more activity — their best was 211 nt. Nina\'s guides '
+            'are ~50 nt and must also sense a target, so co-localisation is intrinsically harder.</p>')
     except (FileNotFoundError, KeyError):
-        rendr_section = ('<div class="warn">RENDR comparison not yet run. Execute '
-                         '<span class="mono">python rendr_compare.py</span> to populate this section.</div>')
-
-    nina = build_nina()
-    fig9 = fig_nina(cache)
-    if nina is not None and fig9:
-        import pickle
-        nd = pickle.load(open(os.path.join(OUT, "nina.pkl"), "rb"))
-        gt = nd["guide_target"]; nr = nd["rows"]
-        ga = gt.get("guide_a", {}).get("frac_to_target", float("nan")) * 100
-        gb = gt.get("guide_b", {}).get("frac_to_target", float("nan")) * 100
-        headline = (
-            f'<img src="data:image/png;base64,{fig9}">'
-            '<p>Nina\'s SRau50 construct is a <b>trans-splicing sensor with an intact ribozyme on Half B</b> '
-            '(not a 43/44 split-ribozyme): Half A carries sfGFP\'s 5′ exon + guide A, Half B carries guide B + '
-            'the re-engineered IGS + the ribozyme (canonical 27–414) + sfGFP\'s 3′ exon, and the two guides bind '
-            'adjacent mCherry sites to bring the halves together. Placed on the validated yardstick, three '
-            'concrete problems stand out, in priority order:</p>'
-            f'<div class="box"><b>1 · Guide A barely engages mCherry in the folded construct ({ga:.0f}% paired, vs '
-            f'guide B\'s {gb:.0f}%).</b> Co-localisation depends on <i>both</i> guides binding the target; a '
-            'half-engaged guide A means the two halves are poorly brought together — the clearest, most actionable '
-            'defect. Note the guide <i>sequence</i> is correct (it is a clean 100% reverse-complement of mCherry — '
-            'see the RENDR-model section below); the problem is that it is <b>sequestered by the sfGFP 5′ exon it is '
-            'fused to</b>. <b>Insulate guide A</b> with a short spacer / restructure so it is free to reach mCherry — '
-            'not a new target window.</div>'
-            f'<div class="box"><b>2 · mCherry binding disrupts the ribozyme core.</b> In the ON state P2 collapses '
-            f'from {nr["AB"]["p2"]:.2f} to {nr["AB_target"]["p2"]:.2f} and interference roughly doubles '
-            f'({nr["AB"]["interf"]:.2f} → {nr["AB_target"]["interf"]:.2f}), spread across P5/P6 and P7/P8 (panel d). '
-            'The target does interfere with the fold — a payload/target-interference effect of the kind this whole '
-            'analysis was built to detect. A different guide position or a structured spacer between guide B and the '
-            'ribozyme may insulate the core.</div>'
-            f'<div class="box"><b>3 · P1 does not form.</b> The IGS is ~55–60% paired but essentially none of it '
-            'reaches the sfGFP 5′ splice site (trans-P1 ≈ 0) — the guide sequence that should position the splice '
-            'site is sequestered. Even with co-localisation fixed, the splice junction needs the IGS free.</div>'
-            f'<div class="box">Core integrity itself ({nr["AB_target"]["core"]:.2f}) is only modestly below the '
-            f'working LALB reference (0.75), just past the 0.07 noise floor — so the core is not grossly misfolded. '
-            'The failure is better explained by <b>co-localisation (guide A) and target-induced core disruption</b> '
-            'than by an intrinsically broken fold.</div>')
-    elif nina is not None:
-        headline = ('<div class="box">Nina\'s construct is loaded — run <span class="mono">python analyze_nina.py</span> '
-                    'to generate the diagnosis.</div>')
-    else:
-        headline = ('<div class="warn"><b>Nina\'s sequences are not yet loaded.</b> Everything above is the validated '
-                    'yardstick. To place her construct on it, add Half A, Half B and the mCherry target to '
-                    '<span class="mono">NINA_INPUT</span> in constructs.py (or <span class="mono">load_nina_from(...)</span>), '
-                    'rerun <span class="mono">python fold_and_score.py --run-series</span> and this report. '
-                    'The two questions it will answer: <b>(1)</b> is her assembly in the SASB regime (weak but real) or the '
-                    'LBNB regime (mis-assembled, P2→0)? <b>(2)</b> does her core integrity drop by more than the 0.07 noise '
-                    'floor, and if so, where (Fig 5)?</div>')
-
-    verdict = ('<div class="verdict"><b>Bottom line.</b> The structure metrics are validated in this system: assembly '
-               'ranks the 2006 activity ladder, the mis-assembly control is caught, and a catalytically-dead point mutant '
-               'is correctly invisible. The single most discriminating quantity is <b>assembly / co-localisation</b>, '
-               'which is exactly the axis Nina\'s two short guides change relative to the 2006 clamp. That makes guide '
-               'design — not core interference — the first thing to check. Core interference is measurable too, down to a '
-               '0.07 noise floor.</div>')
+        d5_parts.append('<p><small>Run <span class="mono">python rendr_compare.py</span> for the '
+                        'sequence-level RENDR comparison.</small></p>')
+    d5 = ('<details><summary>How this compares to the 2006 paper and RENDR</summary>'
+          + "".join(d5_parts) + '</details>')
 
     html = HTML.format(
-        verdict=verdict, headline=headline, null_section=null_section,
-        rendr_section=rendr_section,
-        table=df_to_html(df), tp=cache["ceiling"]["tp"], f1=cache["ceiling"]["f1"],
-        **ex, **figs)
+        tp=cache["ceiling"]["tp"], n_nested=ex["n_nested"], f1=cache["ceiling"]["f1"],
+        lalb_core=g("LALB", "core_nested"), lalb_p2=g("LALB", "p2_bpp"),
+        lalb_asm=g("LALB", "assembly_interstrand"), lalb_i=g("LALB", "interference_mean"),
+        zazb_core=g("ZAZB", "core_nested"), zazb_p2=g("ZAZB", "p2_bpp"),
+        zazb_asm=g("ZAZB", "assembly_interstrand"), zazb_i=g("ZAZB", "interference_mean"),
+        nina_core=g("Nina", "core_nested", "AB_target"),
+        nina_p2_ab=g("Nina", "p2_bpp", "AB"), nina_p2_on=g("Nina", "p2_bpp", "AB_target"),
+        nina_i_ab=g("Nina", "interference_mean", "AB"),
+        nina_i_on=g("Nina", "interference_mean", "AB_target"),
+        nina_asm=g("Nina", "assembly_interstrand", "AB"),
+        nina_f1=g("Nina", "agreement_f1", "AB_target"),
+        ga=ga, gb=gb,
+        d1=d1, d2=d2, d3=d3, d4=d4, d5=d5, fig12=figs["fig12"])
     with open(os.path.join(OUT, "report.html"), "w") as fh:
         fh.write(html)
     print("wrote", os.path.join(OUT, "report.html"))
