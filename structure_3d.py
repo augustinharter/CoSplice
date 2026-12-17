@@ -126,8 +126,8 @@ def resolve_data():
 VIEW_TMPL = """
 <div class="v3d">
   <div class="v3dhead"><b>{title}</b> <span class="v3dhint">drag to rotate · scroll to zoom</span></div>
-  <div id="{vid}" class="v3dbox"></div>
-  <div class="v3dbtns">{buttons}<button class="v3dbtn v3dreload" onclick="window.{vid}_reload()" title="rebuild this 3D view">&#10227; reload</button></div>
+  <div id="{vid}" class="v3dbox"><div class="v3dwait">Loading 3D view…<br><span>needs JavaScript and WebGL</span></div></div>
+  <div class="v3dbtns">{buttons}<button class="v3dbtn v3dreload" data-v="{vid}" data-act="reload" title="rebuild this 3D view">&#10227; reload</button></div>
   <div class="v3dlegend">{legend}</div>
 </div>
 <script>
@@ -173,6 +173,7 @@ VIEW_TMPL = """
       if (!(c.getContext("webgl") || c.getContext("experimental-webgl"))) {{
         fail("WebGL is not available in this browser/view."); return;
       }}
+      el.innerHTML = "";
       v = $3Dmol.createViewer(el, {{backgroundColor:"white"}});
       v.addModel(pdb, "pdb");
       window.{vid}_v = v;
@@ -183,13 +184,25 @@ VIEW_TMPL = """
     }} catch(e) {{ fail(String(e && e.message || e)); }}
   }}
 
-  window.{vid}_set = function(name){{ mode = name; init(); paint(); }};
-  window.{vid}_reload = function(){{
+  function setMode(name){{ mode = name; init(); paint(); }}
+  function reload(){{
     try {{ if (v) v.clear(); }} catch(e) {{}}
     v = null; dead = false; el.innerHTML = "";
     init();
     if (v) setTimeout(function(){{ try {{ v.resize(); v.zoomTo(); v.zoom(1.25); v.render(); }} catch(e){{}} }}, 120);
-  }};
+  }}
+  // Listeners are attached here rather than via inline onclick= handlers:
+  // some embedded/preview renderers strip inline handlers but keep the markup,
+  // which left the buttons present but throwing "... is not a function".
+  var btns = document.querySelectorAll("[data-v='{vid}']");
+  for (var i=0;i<btns.length;i++) {{
+    (function(btn){{
+      btn.addEventListener("click", function(ev){{
+        ev.preventDefault();
+        if (btn.dataset.act === "reload") reload(); else setMode(btn.dataset.mode);
+      }});
+    }})(btns[i]);
+  }}
 
   // Create the viewer only once its box is actually on screen and sized —
   // 3Dmol produces a 0x0 canvas if built inside a hidden/zero-height element.
@@ -213,8 +226,8 @@ VIEW_TMPL = """
 
 
 def _btn(vid, mode, label):
-    return (f'<button class="v3dbtn" data-v="{vid}" data-mode="{mode}" '
-            f'onclick="window.{vid}_set(\'{mode}\')">{label}</button>')
+    return (f'<button class="v3dbtn" data-v="{vid}" data-mode="{mode}">'
+            f'{label}</button>')
 
 
 def _resi(positions):
@@ -318,6 +331,8 @@ CSS_3D = """
 .v3dbtn.on{background:#2b6cb0;color:#fff;border-color:#2b6cb0}
 .v3dreload{color:#8a8f98;float:right}
 .v3dlegend{margin-top:6px;font-size:11.5px;color:#4a5560}
+.v3dwait{padding:34px 16px;text-align:center;color:#8a8f98;font-size:13px}
+.v3dwait span{font-size:11.5px}
 .v3dfail{padding:22px 16px;font-size:13px;color:#8a5a00;background:#fffaf0;
  border:1px dashed #e0c48a;border-radius:6px;line-height:1.5}
 """
