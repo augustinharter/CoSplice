@@ -10,5 +10,5 @@ slurm-*.out
 *.log
 report_rebuild.log
 
-# handoff bundle (contains private sequence data)
-handoff/
+# handoff task file (contains private unpublished sequences)
+SRau50_TASK.txt
