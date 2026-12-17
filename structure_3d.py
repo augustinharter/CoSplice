@@ -127,33 +127,86 @@ VIEW_TMPL = """
 <div class="v3d">
   <div class="v3dhead"><b>{title}</b> <span class="v3dhint">drag to rotate · scroll to zoom</span></div>
   <div id="{vid}" class="v3dbox"></div>
-  <div class="v3dbtns">{buttons}</div>
+  <div class="v3dbtns">{buttons}<button class="v3dbtn v3dreload" onclick="window.{vid}_reload()" title="rebuild this 3D view">&#10227; reload</button></div>
   <div class="v3dlegend">{legend}</div>
 </div>
 <script>
 (function(){{
   var pdb = `{pdb}`;
-  var v = $3Dmol.createViewer(document.getElementById("{vid}"),
-            {{backgroundColor:"white"}});
-  v.addModel(pdb, "pdb");
-  window.{vid}_v = v;
   var MODES = {modes};
-  window.{vid}_set = function(name){{
-    var m = MODES[name];
+  var el = document.getElementById("{vid}");
+  var v = null, mode = "{default_mode}", dead = false;
+
+  function fail(msg){{
+    dead = true;
+    el.innerHTML = '<div class="v3dfail"><b>3D view could not start here.</b><br>' +
+      msg + '<br>This needs WebGL — try opening the file in a desktop browser ' +
+      '(Chrome/Firefox/Safari) rather than a preview pane.</div>';
+  }}
+
+  function paint(){{
+    if (!v) return;
+    var m = MODES[mode]; if (!m) return;
     v.setStyle({{}}, {{cartoon:{{style:"trace", color:"#e2e5e9", thickness:1.1}}}});
     m.paint.forEach(function(p){{
+      if (!p.resi || !p.resi.length) return;
       v.setStyle({{resi:p.resi}},
         {{cartoon:{{style:"trace", color:p.color, thickness:p.thick||2.0}}}});
     }});
     (m.spheres||[]).forEach(function(s){{
+      if (!s.resi || !s.resi.length) return;
       v.addStyle({{resi:s.resi, atom:"C1'"}},
         {{sphere:{{color:s.color, radius:s.radius||2.2}}}});
     }});
     v.render();
     var bs = document.querySelectorAll("[data-v='{vid}']");
-    for (var i=0;i<bs.length;i++) bs[i].classList.toggle("on", bs[i].dataset.mode===name);
+    for (var i=0;i<bs.length;i++) bs[i].classList.toggle("on", bs[i].dataset.mode===mode);
+  }}
+
+  function init(){{
+    if (v || dead) return;
+    if (!window.$3Dmol || !window.$3Dmol.createViewer) {{
+      fail("The 3Dmol viewer library did not load."); return;
+    }}
+    try {{
+      var c = document.createElement("canvas");
+      if (!(c.getContext("webgl") || c.getContext("experimental-webgl"))) {{
+        fail("WebGL is not available in this browser/view."); return;
+      }}
+      v = $3Dmol.createViewer(el, {{backgroundColor:"white"}});
+      v.addModel(pdb, "pdb");
+      window.{vid}_v = v;
+      paint();
+      v.zoomTo(); v.zoom(1.25); v.render();
+      // container may still have been settling; settle it once more
+      setTimeout(function(){{ try {{ v.resize(); v.zoomTo(); v.zoom(1.25); v.render(); }} catch(e){{}} }}, 120);
+    }} catch(e) {{ fail(String(e && e.message || e)); }}
+  }}
+
+  window.{vid}_set = function(name){{ mode = name; init(); paint(); }};
+  window.{vid}_reload = function(){{
+    try {{ if (v) v.clear(); }} catch(e) {{}}
+    v = null; dead = false; el.innerHTML = "";
+    init();
+    if (v) setTimeout(function(){{ try {{ v.resize(); v.zoomTo(); v.zoom(1.25); v.render(); }} catch(e){{}} }}, 120);
   }};
-  window.{vid}_set("{default_mode}"); v.zoomTo(); v.zoom(1.25); v.render();
+
+  // Create the viewer only once its box is actually on screen and sized —
+  // 3Dmol produces a 0x0 canvas if built inside a hidden/zero-height element.
+  if ("IntersectionObserver" in window) {{
+    var io = new IntersectionObserver(function(entries){{
+      entries.forEach(function(e){{
+        if (e.isIntersecting) {{ io.disconnect(); init(); }}
+      }});
+    }}, {{rootMargin:"300px"}});
+    io.observe(el);
+  }} else {{
+    if (document.readyState === "complete") init();
+    else window.addEventListener("load", init);
+  }}
+  window.addEventListener("resize", function(){{
+    if (v) {{ try {{ v.resize(); v.render(); }} catch(e){{}} }}
+  }});
 }})();
 </script>
 """
@@ -263,7 +316,10 @@ CSS_3D = """
 .v3dbtn{font:inherit;font-size:12px;padding:3px 9px;margin:2px 4px 2px 0;cursor:pointer;
  border:1px solid #cfd4da;background:#f7f8fa;border-radius:20px;color:#2b6cb0}
 .v3dbtn.on{background:#2b6cb0;color:#fff;border-color:#2b6cb0}
+.v3dreload{color:#8a8f98;float:right}
 .v3dlegend{margin-top:6px;font-size:11.5px;color:#4a5560}
+.v3dfail{padding:22px 16px;font-size:13px;color:#8a5a00;background:#fffaf0;
+ border:1px dashed #e0c48a;border-radius:6px;line-height:1.5}
 """
 
 
