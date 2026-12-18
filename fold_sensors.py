@@ -8,6 +8,13 @@ States folded per sensor
   AB          both halves, no target      -> the OFF state
   AB_target   both halves + target RNA    -> the ON state
 
+STRAND ORDER.  The ON state is folded as A & target & B, not A & B & target.
+The multi-strand model is nested: with the halves adjacent, the two
+guide:target duplexes cross and only one of them can form, so the fold
+reports an arbitrary winner and an artificially broken assembly.  Putting the
+target between the halves makes the intended architecture representable.
+Pass --legacy-order to reproduce the old (wrong) arrangement for comparison.
+
 Metrics, all in canonical 414-nt intron numbering
   core        mean base-pair probability over the 113 nested cryo-EM core pairs
   p2          P2 stem-loop reconstitution
@@ -31,18 +38,33 @@ import fold_and_score as fs
 from sensors import all_sensors
 
 OUT = "results/sensors.pkl"
+LEGACY_OUT = "results/sensors_legacy_order.pkl"
 
 
-def guide_grip(fold, construct):
+def state_strands(c, st, legacy=False):
+    """(strands, roles) for a state. ON puts the target BETWEEN the halves."""
+    a, b = c.seq_a(), c.seq_b()
+    if st == "A_alone":
+        return [a], ["a"]
+    if st == "B_alone":
+        return [b], ["b"]
+    if st == "AB":
+        return [a, b], ["a", "b"]
+    if legacy:
+        return [a, b, c.target], ["a", "b", "t"]
+    return [a, c.target, b], ["a", "t", "b"]
+
+
+def guide_grip(fold, construct, roles):
     """Per-arm: expected pairs to the target, and fraction of the arm engaged."""
-    if fold.state != "AB_target":
+    if fold.state != "AB_target" or "t" not in roles:
         return {}
     sym = fold._sym()
     sidx = np.array([fold.concat2strand.get(k, -1) for k in range(fold.N + 1)])
-    tgt_mask = sidx == 2
+    tgt_mask = sidx == roles.index("t")
     out = {}
     for strand, half, key in (("a", construct.half_a, "a"), ("b", construct.half_b, "b")):
-        base = fold.cut_points[0 if strand == "a" else 1]
+        base = fold.cut_points[roles.index(strand)]
         off = 0
         for s in half:
             if s.role == "guide":
@@ -58,16 +80,20 @@ def guide_grip(fold, construct):
     return out
 
 
-def bridging(fold):
+def bridging(fold, roles):
     """Expected inter-strand pairs: A<->B, A<->target, B<->target."""
     sym = fold._sym()
     sidx = np.array([fold.concat2strand.get(k, -1) for k in range(fold.N + 1)])
-    m = {i: sidx == i for i in (0, 1, 2)}
-    g = lambda i, j: float(sym[np.ix_(m[i], m[j])].sum()) if m[i].any() and m[j].any() else 0.0
-    return {"ab": g(0, 1), "at": g(0, 2), "bt": g(1, 2)}
+    idx = {r: roles.index(r) for r in set(roles)}
+    def g(r1, r2):
+        if r1 not in idx or r2 not in idx:
+            return 0.0
+        m1, m2 = sidx == idx[r1], sidx == idx[r2]
+        return float(sym[np.ix_(m1, m2)].sum()) if m1.any() and m2.any() else 0.0
+    return {"ab": g("a", "b"), "at": g("a", "t"), "bt": g("b", "t")}
 
 
-def score(construct, folds):
+def score(construct, folds, roles_by_state):
     rows = {}
     for st, f in folds.items():
         if st == "target_alone":
@@ -88,8 +114,9 @@ def score(construct, folds):
             "track": interf["track"],
             "helices": {k: v["mean_bpp"] for k, v in core.items() if k != "_overall"},
         }
-        row.update({f"bridge_{k}": v for k, v in bridging(f).items()})
-        row.update(guide_grip(f, construct))
+        roles = roles_by_state[st]
+        row.update({f"bridge_{k}": v for k, v in bridging(f, roles).items()})
+        row.update(guide_grip(f, construct, roles))
         # agreement with the cryo-EM core, from the MFE fold
         pred = fs.dotbracket_to_pairs(f.mfe_struct, f.concat2intron)
         _, nested, _ = fs._ref_pair_set()
@@ -102,23 +129,27 @@ def score(construct, folds):
 
 def main():
     os.makedirs("results", exist_ok=True)
+    argv = [a for a in sys.argv[1:] if a != "--legacy-order"]
+    legacy = "--legacy-order" in sys.argv
+    out = LEGACY_OUT if legacy else OUT
     sensors = all_sensors()
-    want = sys.argv[1:] or list(sensors)
-    cache = pickle.load(open(OUT, "rb")) if os.path.exists(OUT) else {}
+    want = argv or list(sensors)
+    cache = pickle.load(open(out, "rb")) if os.path.exists(out) else {}
     for name in want:
         if name in cache:
             print(f"[skip] {name} (cached)"); continue
         c = sensors[name]
         t0 = time.time()
-        folds = {}
-        for st, strands in c.states().items():
-            if st == "target_alone":
-                continue
+        folds, roles_by_state = {}, {}
+        for st in ("A_alone", "B_alone", "AB", "AB_target"):
+            strands, roles = state_strands(c, st, legacy)
+            roles_by_state[st] = roles
             ts = time.time()
-            folds[st] = fs.fold_state(c, st, strands)
+            folds[st] = fs.fold_state(c, st, strands, strand_roles=roles)
             print(f"  {name:11s} {st:10s} N={folds[st].N:5d} "
                   f"mfe={folds[st].mfe:9.1f}  {time.time()-ts:5.1f}s", flush=True)
-        cache[name] = {"rows": score(c, folds), "note": c.note,
+        cache[name] = {"rows": score(c, folds, roles_by_state), "note": c.note,
+                       "order": "legacy A&B&T" if legacy else "A&T&B",
                        "sites": getattr(c, "sites", None),
                        "lens": {"a": len(c.seq_a()), "b": len(c.seq_b()),
                                 "target": len(c.target)},
@@ -127,8 +158,8 @@ def main():
                            "b": [(s.role, len(s.seq)) for s in c.half_b]},
                        "mfe_struct": {st: f.mfe_struct for st, f in folds.items()},
                        "cut_points": {st: f.cut_points for st, f in folds.items()}}
-        pickle.dump(cache, open(OUT, "wb"))
-        print(f"[done] {name} in {time.time()-t0:.0f}s -> {OUT}", flush=True)
+        pickle.dump(cache, open(out, "wb"))
+        print(f"[done] {name} in {time.time()-t0:.0f}s -> {out}", flush=True)
 
 
 if __name__ == "__main__":

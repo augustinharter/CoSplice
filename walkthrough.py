@@ -524,10 +524,12 @@ def fig_dose():
 def sec_dose():
     return f"""
 <section id="dose">
-<div class="step">Step 3</div>
-<h2>The one measured number that matters</h2>
-<p class="lead">ChemBioChem 2006 built the <b>same sensor</b> with three arm lengths and
-measured reporter activity in cells (Fig. 1C). That is a dose-response for arm length.</p>
+<div class="step">Step 4</div>
+<h2>The obvious hypothesis: the guides are too short</h2>
+<p class="lead">SRau50's guides are 50 nt. Both sensor papers used far longer arms, and
+ChemBioChem measured the effect directly (Fig. 1C). This was the leading explanation —
+<b>and Step 5 is the test that kills it.</b> It is kept here because the reasoning is
+sound and because knowing it was ruled out is worth as much as the ruling-in.</p>
 <figure>{fig_dose()}
 <figcaption>Hasegawa, Gowrishankar &amp; Rao, <i>ChemBioChem</i> 2006, 7:925–928, Fig. 1C.
 β-lactamase activity with the DsRed target present. The paper states 0.7 and 2.4
@@ -535,9 +537,11 @@ numerically (7- and 24-fold over no-target). It gives <b>no number</b> for the 6
 pair — that point is read off the bar in Fig. 1C, which sits at the no-target baseline,
 so it is plotted as "no measurable increase" rather than as a measured value.</figcaption></figure>
 <div class="key"><b>60-nt arms → essentially no signal.</b> That was the authors' own
-weakest construct. 110 nt → 7-fold. 200 nt → 24-fold.<br><br>
-<b>SRau50 uses 50-nt arms — shorter than the length that already failed in this exact
-system.</b></div>
+weakest construct. 110 nt → 7-fold. 200 nt → 24-fold. SRau50 uses 50 nt — shorter than
+the length that already failed in that system. A clean, well-supported hypothesis.<br><br>
+<b>It does not survive contact with Nina's own data.</b> She built the series from 50 to
+300 nt and none of them fired. Step 5 folds exactly those constructs and shows why
+there was nothing to gain. Read on before acting on this figure.</div>
 <table class="t"><thead><tr><th>source</th><th>what it varied</th>
 <th>what it found</th></tr></thead><tbody>
 <tr><td>ChemBioChem 2006 <span class="m">(the sensor)</span></td>
@@ -680,7 +684,7 @@ def sec_model(model):
         f"style='margin:8px 0 0'>{d}</p></div>" for t, svg, d in cards)
     return f"""
 <section id="model">
-<div class="step">Step 4</div>
+<div class="step">Step 4b</div>
 <h2>RENDR's thermodynamic model — what it is, and what it says here</h2>
 <p class="lead">RENDR did not just build sensors, they built a <b>predictor</b>. They
 measured 80 designs and fitted output to four folding energies. It explains about
@@ -712,12 +716,13 @@ panels to each other, not to numbers printed in the paper.</figcaption></figure>
 
 <div class="hero">
   <div><div class="k">SRau50 index</div><div class="v">{v['index']:.0f}</div></div>
-  <div><div class="k">at 110-nt arms</div><div class="v" style="color:{GOOD}">
+  <div><div class="k">at 110-nt arms</div><div class="v">
     {sw[110]['index']:.0f}</div></div>
-  <div><div class="k">at 200-nt arms</div><div class="v" style="color:{GOOD}">
+  <div><div class="k">at 200-nt arms</div><div class="v">
     {sw[200]['index']:.0f}</div></div>
-  <div><div class="k">fold change</div><div class="v">
-    {sw[200]['index']/v['index']:.1f}×</div></div>
+  <div><div class="k">predicted gain</div><div class="v">
+    {sw[200]['index']/v['index']:.1f}×</div>
+    <div class="k" style="color:{CRIT};letter-spacing:0">not seen in the lab</div></div>
 </div>
 
 <h3>What the model says about arm length</h3>
@@ -729,9 +734,16 @@ grip you buy per nucleotide does not get eaten back by the guide folding on itse
 <div class="key"><b>Honest reading of the right-hand panel.</b> The index <i>has</i> to grow
 with length — ΔG<sub>ED</sub> is an extensive quantity, so a longer duplex is
 automatically more negative. That alone would be circular. The informative part is
-that <b>index-per-nucleotide is flat</b>: in SRau50's particular sequence context there
-is no self-structure penalty that cancels the gain. Lengthening these specific arms
-along mCherry is predicted to work, rather than running into a fold trap.</div>
+that <b>index-per-nucleotide is flat</b>: in SRau50's sequence context nothing cancels
+the gain.</div>
+
+<div class="key" style="border-left-color:{CRIT}"><b>And here the model is simply wrong,
+which is worth recording.</b> It predicts a four-fold rise in activity index going from
+50-nt to 200-nt guides. Nina built that range and saw no change: nothing fired at any
+length. So RENDR's index — fitted on 80 designs in <i>E. coli</i>, R²≈0.88 there — does not
+transfer to this construct. It is not a safe way to rank SRau50 variants.<br><br>
+That matters beyond this project: it is the second quantitative tool on this page
+(after the ChemBioChem dose-response) that points the wrong way here.</div>
 
 <details><summary>the numbers behind both figures</summary>
 <table class="t"><thead><tr><th class="num">arm nt</th>
@@ -908,13 +920,13 @@ def fig_bridge(d):
                            "other only partly, and which one flips between designs.")
 
 
-def sec_folding(d, cf):
+def sec_folding(d, cf, legacy=None):
     rows = ""
     for k in SENSORS_MAIN + ["SRau50_110", "SRau50_200"]:
         r, ro = _row(d, k), _row(d, k, "AB")
         w, wn = WORKS[k]
-        v = ("<span class='ok'>✓ works</span>" if w == "yes" else
-             "<span class='bad'>✗ no signal</span>" if w == "no" else
+        v = ("<span class='ok'>\u2713 works</span>" if w == "yes" else
+             "<span class='bad'>\u2717 no signal</span>" if w == "no" else
              "<span class='m'>not built</span>")
         hi = " class='hi'" if k == "SRau50" else ""
         rows += (f"<tr{hi}><td><b>{k}</b><br><span class='m'>{wn}</span></td>"
@@ -925,81 +937,71 @@ def sec_folding(d, cf):
                  f"<td class='num'>{r['interf']:.2f}</td>"
                  f"<td class='num'>{r['bridge_at']+r['bridge_bt']:.0f}</td>"
                  f"<td class='num'>{r['agree']['f1']:.2f}</td></tr>")
+    lesson = sec_order_lesson(legacy, d) if legacy else ""
     return f"""
 <section id="folding">
-<div class="step">Step 5</div>
-<h2>Folding all three sensors with ViennaRNA — and what it fails to show</h2>
-<p class="lead">Each sensor was folded in four states: each half alone, both halves
-together (<b>OFF</b>), and both halves plus the target RNA (<b>ON</b>). Every number is
-expressed against the same yardstick: the 113 base pairs of the ribozyme core as seen
-in the cryo-EM structure (PDB 7EZ0/7EZ2).</p>
+<div class="step">Step 6</div>
+<h2>The three published sensors, folded the same way</h2>
+<p class="lead">If the method cannot tell a sensor that works from one that doesn't, its
+verdict on SRau50 is worth little. So here are the published designs put through the
+identical pipeline. Every number is measured against one yardstick: the 113 base pairs
+of the ribozyme core in the cryo-EM structure (PDB 7EZ0/7EZ2).</p>
 
 <figure>{fig_core(d, cf)}
 <figcaption><b>Core integrity</b> = how much of the catalytic core the software thinks
 is correctly paired, averaged over the 113 cryo-EM pairs. Two reference lines, both
 computed here with the same metric: the <b>ceiling</b> is the bare ribozyme folded on
-its own with nothing attached ({cf['ceiling']:.2f}) — no construct can beat it; the
-<b>floor</b> is the same ribozyme with its bases shuffled ({cf['floor']:.2f}, {cf['n_shuffles']}
-shuffles), i.e. what "no real structure" looks like.</figcaption></figure>
+its own with nothing attached ({cf['ceiling']:.2f}) \u2014 no construct can beat it; the
+<b>floor</b> is the same ribozyme with its bases shuffled ({cf['floor']:.2f},
+{cf['n_shuffles']} shuffles), i.e. what "no real structure" looks like.</figcaption></figure>
 
-<div class="key"><b>Read the bars again: they do not separate the working sensors from
-the broken one.</b> CBC200 gives 24-fold in cells and scores 0.60. SRau50 gives nothing
-and scores 0.65 — <i>higher</i>. The original hypothesis for this project was that the
-payload wrecks the ribozyme fold. On this evidence, <b>it does not</b>. The core survives
-in all of them.</div>
+<div class="key"><b>The bars do not separate the working sensors from the broken one.</b>
+CBC200 gives 24-fold in cells and scores 0.75. SRau50 gives nothing and scores 0.64.
+RENDR15 works and scores 0.61 \u2014 the lowest of all. The ordering is not just weak, it
+runs the wrong way.<br><br>
+This also settles the hypothesis this project started from: <b>the payload does not
+wreck the ribozyme fold.</b> The core survives in all of them.</div>
 
 <figure>{fig_helix_heat(d)}
 <figcaption>Same story at helix resolution. Helices are named by the intron positions
 they join; P2, P4 and P7 are the landmark ones. Dark = confidently paired. Several
-helices are missed in <i>every</i> construct, the working ones included — and no row is
-systematically worse than the others. P4 and P7 in particular are near zero in
-constructs that work (CBC200 P4 .00, RENDR15 P7 .00) and in ones that don't.</figcaption></figure>
+helices are missed in <i>every</i> construct, the working ones included, and no row is
+systematically worse than the others.</figcaption></figure>
 
-<h3>What <i>does</i> change</h3>
 <figure>{fig_bridge(d)}
-<figcaption>Left: the number of base pairs holding the two halves onto the target,
-which is the sensor's whole mechanism. It rises with arm length in both designs — and
-nothing else in the metric set moves this cleanly. Right: a caution, explained below.</figcaption></figure>
-
-<div class="key"><b>A correction to an earlier claim in this project.</b> An earlier pass
-reported that SRau50's guide A engages the target far less than guide B (≈37–42% vs
-≈99%) and read that as guide A being sequestered by the sfGFP exon it is fused to.
-Folding the published sensors the same way shows <b>the same asymmetry in every one of
-them</b> — and which arm loses flips between designs (arm A wins in CBC60, arm B wins
-in CBC200). This is the folding algorithm committing to one dominant duplex, not a
-defect in SRau50. <b>That observation should not be used as evidence against SRau50.</b></div>
+<figcaption>Left: base pairs holding the halves onto the target \u2014 the only quantity
+that moves with design, and it moves because longer guides pair more bases. Right: with
+the strands in the right order (below), <b>both</b> guides bind fully in every
+construct.</figcaption></figure>
 
 <h3>All the numbers</h3>
 <table class="t"><thead><tr><th>sensor</th><th>in the lab</th>
 <th class="num">core OFF</th><th class="num">core ON</th><th class="num">P2 ON</th>
 <th class="num">interference</th><th class="num">target pairs</th>
 <th class="num">F1 vs cryo-EM</th></tr></thead><tbody>{rows}</tbody></table>
-<p class="note"><b>core</b> mean pairing probability over the 113 cryo-EM core pairs ·
-<b>P2</b> the P2 stem-loop, the helix the 2006 split cuts through ·
-<b>interference</b> mean probability that a core nucleotide pairs with something
-outside the core (lower is better) · <b>target pairs</b> expected base pairs joining
-either half to the target · <b>F1</b> agreement between the predicted lowest-energy
-fold and the cryo-EM core (ceiling 0.82 for the bare ribozyme).</p>
+<p class="note"><b>core</b> mean pairing probability over the 113 cryo-EM core pairs \u00b7
+<b>P2</b> the P2 stem-loop \u00b7 <b>interference</b> mean probability that a core
+nucleotide pairs with something outside the core (lower is better) \u00b7
+<b>target pairs</b> expected base pairs joining either half to the target \u00b7
+<b>F1</b> agreement between the predicted lowest-energy fold and the cryo-EM core
+(ceiling {cf['ceiling']:.2f} for the bare ribozyme). Note SRau50 has the <i>highest</i>
+F1 of the set.</p>
 
-<details><summary>why P2 reads 0.00 in the ChemBioChem ON state, and why that is a
-warning about the method rather than a result</summary>
-<p>In the 2006 architecture the ribozyme is cut in two, so the P2 stem-loop has to
-re-form <i>across</i> the join. With no target, the software says it does (0.98). Add the
-target and it says P2 is destroyed (0.00) — for <b>CBC200, the construct that gives
-24-fold in cells</b>. The prediction and the measurement flatly disagree. In SRau50 and
-RENDR15 the ribozyme is intact on one half, so P2 forms internally and stays up
-(0.65 and 0.99). The lesson: <b>P2 in the ON state is not a readout you can trust</b>, and
-a low value is not grounds for rejecting a design.</p></details>
+{lesson}
 
 <div class="key"><b>So: are the ViennaRNA folds meaningful?</b><br>
-<b>Not as a pass/fail test.</b> Five constructs, three of which work and two of which do
-not, land in one band on every structural metric. If this had been run before the
-experiment it would have predicted SRau50 to be fine.<br><br>
-<b>Yes as a change detector.</b> Fold the redesign next to the original: the useful
-question is not "is this score good" but "did I break something that was intact".
-SRau50 with 110-nt and 200-nt arms scores identically to SRau50 on every core
-metric (see the last two table rows) — so lengthening the arms introduces <b>no new
-fold trap</b>, which is exactly what you want to know before ordering DNA.</div>
+<b>Not as a pass/fail test.</b> Five built constructs, three that work and two that
+don't, land in one band on every structural metric, and the ranking is backwards. Run
+before the experiment, this would have passed SRau50 comfortably.<br><br>
+<b>Yes for answering a specific mechanical question.</b> "Does the splice site dock when
+the target arrives, and stay shut when it doesn't?" is a question about base pairs, and
+Step 5 answers it cleanly and reproducibly. The trick is to ask about the one
+interaction your design turns on \u2014 not to read a global score.<br><br>
+<b>Yes as a change detector.</b> Fold the redesign next to the original and look for
+something that was intact and is now broken. SRau50 at 110 and 200 nt scores identically
+to SRau50 on every core metric, so those variants introduce no new fold trap \u2014 which
+is what you want to know before ordering DNA, and is all the method can honestly tell
+you.</div>
 </section>"""
 
 
@@ -1021,15 +1023,17 @@ def sec_geometry(sensors):
          "exact antisense", "ok"),
         ("gap between the two target sites", f"{b0-a1} nt", "5 nt (both papers)", "ok"),
         ("toehold / linker", f"{len(LINKER_A)} nt", "6 nt (both papers)", "ok"),
-        ("arm length", f"<b>{len(tA)} nt</b>", "110–200 nt", "bad"),
+        ("guide length", f"<b>{len(tA)} nt</b>",
+         "110–200 nt in the papers", "open"),
     ]
     tr = "".join(
         f"<tr><td><b>{a}</b></td><td class='num'>{b}</td><td>{cc}</td>"
-        f"<td class='{v}'>{'correct' if v=='ok' else 'too short'}</td></tr>"
+        f"<td class='{'ok' if v=='ok' else 'm'}'>"
+        f"{'correct' if v=='ok' else 'the odd one out — tested in Step 5'}</td></tr>"
         for a, b, cc, v in rows)
     return f"""
 <section id="geometry">
-<div class="step">Step 6</div>
+<div class="step">Step 3</div>
 <h2>SRau50's geometry, measured from its own sequence</h2>
 <p class="lead">Nothing taken on trust: these are measured off the supplied FASTA by
 sliding each arm's reverse complement along mCherry and taking the best match.</p>
@@ -1041,80 +1045,16 @@ sliding each arm's reverse complement along mCherry and taking the best match.</
 <b>{b0-a1}-nt gap</b> between them. Both are perfect reverse complements.</p>
 <table class="t"><thead><tr><th>parameter</th><th class="num">SRau50</th>
 <th>what the sensor papers use</th><th>verdict</th></tr></thead><tbody>{tr}</tbody></table>
-<div class="key">Everything about this design is right <b>except the one parameter that
-was actually measured to control signal.</b></div>
+<div class="key">Every geometric rule the sensor papers specify is followed exactly.
+The single parameter that differs from them is the <b>guide length</b> — which is why it
+was the first suspect, and why Step 5 tests it directly against Nina's own 50–300 nt
+series.</div>
 </section>"""
 
 
 # --------------------------------------------------------------------------- #
 # Section 7 — what to build
 # --------------------------------------------------------------------------- #
-def sec_conclusion(model, d):
-    sw = {s["arm"]: s for s in model["sweep"]}
-    tp = {k: _row(d, k)['bridge_at'] + _row(d, k)['bridge_bt']
-          for k in ('SRau50', 'SRau50_110', 'SRau50_200')}
-    return f"""
-<section id="conclusion">
-<div class="step">Step 7</div>
-<h2>What to build next</h2>
-<div class="key" style="border-left-color:{CRIT}">
-<b>Most likely reason SRau50 gives no signal: the antisense arms are too short to hold
-the two halves onto mCherry.</b><br><br>
-This is not a folding-software guess. It is the measured dose-response of the same
-architecture, from the lab that built it: 60 nt gave nothing, SRau50 has 50.</div>
-
-<h3>The experiment</h3>
-<p>Rebuild with <b>longer arms</b>, extending along mCherry in both directions and
-keeping the 5-nt gap and the 6-nt toehold exactly as they are.</p>
-<table class="t"><thead><tr><th>build</th><th class="num">arm length</th>
-<th class="num">RENDR index</th><th class="num">predicted target pairs</th>
-<th>expectation</th></tr></thead><tbody>
-<tr><td>SRau50 <span class="m">(current)</span></td><td class="num">50 nt</td>
-<td class="num">{sw[50]['index']:.0f}</td><td class="num">{tp['SRau50']:.0f}</td>
-<td class="bad">no signal (observed)</td></tr>
-<tr><td><b>SRau50-110</b></td><td class="num">110 nt</td>
-<td class="num">{sw[110]['index']:.0f}</td><td class="num">{tp['SRau50_110']:.0f}</td>
-<td>signal — 7-fold in the original</td></tr>
-<tr><td><b>SRau50-200</b></td><td class="num">200 nt</td>
-<td class="num">{sw[200]['index']:.0f}</td><td class="num">{tp['SRau50_200']:.0f}</td>
-<td class="ok">strong signal — 24-fold in the original</td></tr>
-</tbody></table>
-<p class="note">"Predicted target pairs" is the expected number of base pairs joining
-either half to mCherry, from the folds in Step 5. Both longer builds fold with the core
-intact and no new traps, so the redesign is structurally safe to order.</p>
-
-<h3>Secondary things to check, only if lengthening does not fix it</h3>
-<ol>
-<li><b>sfGFP split position.</b> SRau50 splits at ≈ residue 116. RENDR validated
-residue 66 — the chromophore itself — which keeps both halves dark until splicing.
-A later split can leak background fluorescence.</li>
-<li><b>Split-site depth.</b> SRau50 uses RENDR's shallowest ribozyme split (site 15),
-where the catalytic core stays essentially whole on one half. That makes a leakier
-OFF state than a deeper split. RENDR's own data show split-site choice swings
-fold-activation a lot.</li>
-<li><b>A spacer between the sfGFP exon and arm A.</b> Lower confidence than it was —
-see the correction in Step 5. Worth a shot only after the arm length is fixed.</li>
-</ol>
-
-<h3>What none of this can tell you</h3>
-<ul>
-<li><b>Whether the ribozyme actually splices.</b> Folding software sees base pairs, not
-catalysis. A single dead point mutant (G264A) looks completely normal to it. Every
-structural number on this page would be unchanged in a construct that cannot cut.</li>
-<li><b>Pseudoknots.</b> P3 and P7 are pseudoknots — ViennaRNA cannot represent P3 at all,
-and P7 only partly. Those are two of the most important helices in the catalytic core.</li>
-<li><b>The cell.</b> No proteins, no ribosomes, no co-transcriptional folding, no
-localisation, no RNA turnover. Dilute solution at 37 °C only.</li>
-<li><b>The arm-length numbers come from a different target</b> (DsRed / p53DN), a
-different reporter (β-lactamase) and COS-7 cells. The <i>trend</i> is the transferable
-part; the absolute fold-changes are not.</li>
-<li><b>Two of the three constructs here are reconstructions</b>, flagged construct by
-construct in Step 2. The ChemBioChem split nucleotide and the DsRed2 window its arms
-target are modelled, not transcribed.</li>
-</ul>
-</section>"""
-
-
 def sec_sources():
     return """
 <section id="sources">
@@ -1151,7 +1091,8 @@ ribozyme that links detection of a native RNA to orthogonal protein outputs.</i>
 <tr><td>RENDR split-15 assembly</td><td>exact parts, modelled layout</td>
 <td><span class="badge b-recon">reconstructed</span></td></tr>
 </tbody></table>
-<p class="foot">Folding: ViennaRNA 2.8.0 Python API, multi-strand fold compounds,
+<p class="foot">Folding: ViennaRNA 2.8.0 Python API, multi-strand fold compounds with
+the target strand placed BETWEEN the two halves (see Step 6),
 Turner 2004 energies at 37 °C, partition function rescaled by the MFE.
 Reference pairs extracted from the cryo-EM structures and split into 113 nested and
 14 pseudoknot pairs; only the nested set is scorable.
@@ -1166,16 +1107,18 @@ Generated by <code>walkthrough.py</code> from <code>sensors.py</code>,
 # Assembly
 # --------------------------------------------------------------------------- #
 TOC = [("papers", "0 · The three papers"), ("rules", "1 · Design rules"),
-       ("sequences", "2 · The sequences"), ("dose", "3 · Arm length"),
-       ("model", "4 · RENDR's model"), ("folding", "5 · ViennaRNA folding"),
-       ("geometry", "6 · SRau50 measured"), ("conclusion", "7 · What to build"),
-       ("sources", "Sources")]
+       ("sequences", "2 · The sequences"), ("geometry", "3 · SRau50 measured"),
+       ("dose", "4 · The hypothesis"), ("model", "4b · RENDR's model"),
+       ("sweep", "5 · The 50–300 nt test"),
+       ("folding", "6 · Can we trust the folds?"),
+       ("left", "7 · What's left"), ("sources", "Sources")]
 
 
 def build():
     import pickle
     from sensors import all_sensors
-    for need, how in (("results/sensors.pkl", "python3 fold_sensors.py  # ~6 min"),
+    for need, how in (("results/sensors.pkl", "python3 fold_sensors.py  # ~8 min"),
+                      ("results/guide_sweep.pkl", "python3 guide_sweep.py  # ~8 min"),
                       ("results/rendr_model.json", "python3 rendr_model.py")):
         if not os.path.exists(need):
             raise SystemExit(f"missing {need} — run:  {how}")
@@ -1185,11 +1128,15 @@ def build():
     d = pickle.load(open("results/sensors.pkl", "rb"))
     model = json.load(open("results/rendr_model.json"))
     cf = ceiling_and_floor()
+    sw = pickle.load(open("results/guide_sweep.pkl", "rb"))
+    legacy = None
+    if os.path.exists("results/sensors_legacy_order.pkl"):
+        legacy = pickle.load(open("results/sensors_legacy_order.pkl", "rb"))
     toc = " ".join(f'<a href="#{i}">{E(t)}</a>' for i, t in TOC)
     body = "".join([
-        sec_papers(), sec_rules(), sec_sequences(sensors), sec_dose(),
-        sec_model(model), sec_folding(d, cf), sec_geometry(sensors),
-        sec_conclusion(model, d), sec_sources()])
+        sec_papers(), sec_rules(), sec_sequences(sensors), sec_geometry(sensors),
+        sec_dose(), sec_model(model), sec_sweep(sw), sec_folding(d, cf, legacy),
+        sec_whats_left(sw), sec_sources()])
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1202,11 +1149,288 @@ nav.toc a:hover{{border-bottom-color:#1757ac}}
 </style></head><body><div class="page">
 <h1>Split ribozyme RNA sensors — where SRau50 fits</h1>
 <p class="sub">Nina's sensor <b>SRau50</b> should detect <b>mCherry mRNA</b> and light up
-<b>sfGFP</b>. It doesn't. This page works through why, in seven steps, against the two
-published papers it descends from.</p>
+<b>sfGFP</b>. It doesn't \u2014 at any guide length from 50 to 300 nt. This page works
+through what that rules out, against the two published papers the design descends from.
+<b>Short version: the guides are not the problem, and the next experiment is an RT-PCR,
+not another build.</b></p>
 <nav class="toc">{toc}</nav>
 {body}
 </div></body></html>"""
+
+
+
+
+# --------------------------------------------------------------------------- #
+# Nina's own guide-length series, 50–300 nt
+# --------------------------------------------------------------------------- #
+def fig_switch(sw):
+    Ls = sorted(sw)
+    off = [sw[L]["OFF"]["p1"] for L in Ls]
+    on = [sw[L]["ON"]["p1"] for L in Ls]
+    fig, ax = plt.subplots(figsize=(8.6, 3.6))
+    ax.fill_between(Ls, off, on, color=S[0], alpha=0.08, lw=0)
+    ax.plot(Ls, on, "-o", color=S[0], lw=2.4, ms=8, markeredgecolor=SURF,
+            markeredgewidth=2, zorder=4)
+    ax.plot(Ls, off, "-o", color=INK2, lw=2.4, ms=8, markeredgecolor=SURF,
+            markeredgewidth=2, zorder=4)
+    ax.annotate("ON — mCherry present\nsplice site docked", (Ls[-1], on[-1]),
+                xytext=(-8, -16), textcoords="offset points", ha="right",
+                va="top", fontsize=10, color=S[0], weight="bold")
+    ax.annotate("OFF — no mCherry\nsplice site closed", (Ls[-1], off[-1]),
+                xytext=(-8, 16), textcoords="offset points", ha="right",
+                va="bottom", fontsize=10, color=INK2, weight="bold")
+    ax.set_xlabel("guide length (nt per half) — the series Nina built")
+    ax.set_ylabel("P1 splice-site docking\n(probability)")
+    ax.set_ylim(-0.08, 1.12); ax.set_xticks(Ls)
+    ax.set_yticks([0, 0.5, 1.0])
+    style_ax(ax)
+    return fig_to_img(fig, "Splice-site docking is 0.00 without mCherry and 1.00 with "
+                           "it, identically at every guide length from 50 to 300 nt.")
+
+
+def fig_sweep_panels(sw):
+    Ls = sorted(sw)
+    series = [
+        ("arm \u2194 mCherry base pairs", [sw[L]["ON"]["at"] + sw[L]["ON"]["bt"] for L in Ls],
+         S[1], "rises \u2014 but that is just length restated", None),
+        ("half A \u2194 half B base pairs", [sw[L]["ON"]["ab"] for L in Ls],
+         S[0], "flat \u2014 the clamp is the same clamp", None),
+        ("splice-site docking (ON)", [sw[L]["ON"]["p1"] for L in Ls],
+         S[2], "flat at 1.00 \u2014 already perfect at 50", (0, 1.08)),
+        ("ribozyme core integrity (ON)", [sw[L]["ON"]["core"] for L in Ls],
+         S[5], "flat \u2014 the fold does not care", (0, 1.08)),
+    ]
+    fig, axes = plt.subplots(1, 4, figsize=(12.6, 3.1))
+    for ax, (title, y, col, note, ylim) in zip(axes, series):
+        ax.plot(Ls, y, "-o", color=col, lw=2, ms=6, markeredgecolor=SURF,
+                markeredgewidth=1.5, zorder=3)
+        # axes start at zero so "flat" is flat and not an artefact of zooming
+        ax.set_ylim(*(ylim if ylim else (0, max(y) * 1.18)))
+        ax.set_title(note, fontsize=8.4, color=INK2, loc="left", pad=6)
+        ax.annotate(title, (0.0, 1.0), xycoords="axes fraction",
+                    xytext=(0, 22), textcoords="offset points", fontsize=9.5,
+                    color=INK, va="bottom", weight="bold")
+        ax.set_xticks([50, 150, 300])
+        ax.set_xlabel("guide nt", fontsize=8.5)
+        style_ax(ax)
+    fig.tight_layout()
+    return fig_to_img(fig, "Four metrics across guide length: only arm-to-target "
+                           "pairing changes; assembly, splice-site docking and core "
+                           "integrity are flat.")
+
+
+def sec_sweep(sw):
+    Ls = sorted(sw)
+    rows = ""
+    for L in Ls:
+        r = sw[L]
+        rows += (f"<tr><td><b>{L} nt</b></td>"
+                 f"<td class='num'>{r['OFF']['p1']:.2f}</td>"
+                 f"<td class='num'>{r['ON']['p1']:.2f}</td>"
+                 f"<td class='num'>{r['ON']['grip_a']:.2f} / {r['ON']['grip_b']:.2f}</td>"
+                 f"<td class='num'>{r['ON']['ab']:.0f}</td>"
+                 f"<td class='num'>{r['ON']['at']+r['ON']['bt']:.0f}</td>"
+                 f"<td class='num'>{r['ON']['core']:.2f}</td>"
+                 f"<td class='ok'>yes</td><td class='bad'>no signal</td></tr>")
+    n = sw[Ls[0]]["anchor"][2]
+    return f"""
+<section id="sweep">
+<div class="step">Step 5</div>
+<h2>Nina's own length series, 50 → 300 nt, folded</h2>
+<p class="lead">This is the experiment that was actually run, so it is the one worth
+predicting. All three pieces — Half A, Half B and mCherry — co-folded together at each
+length, twice: <b>without</b> the target and <b>with</b> it.</p>
+
+<h3>The thing that has to happen</h3>
+<p>Bringing the two halves together is not enough. For splicing, the 5′ exon must hand
+its last base to the ribozyme's internal guide — a short helix called <b>P1</b>. In
+SRau50 the exon is on Half A and the guide is on Half B, so this is a genuine
+three-way interaction the software can see. It was located from the sequence, not
+assumed:</p>
+<div class="eqn" style="line-height:1.55;font-size:13.5px">
+Half A  5′ exon &nbsp;… C G C G C C <span class="t2">G A G G U</span> | A A A U A G C A A &nbsp;&nbsp;<span style="color:{INK2}">← then 9 nt of intron</span><br>
+Half B  guide &nbsp;&nbsp;&nbsp;U A G U U A C C U U U <span class="t3">G C C U C</span><br><br>
+&nbsp;&nbsp;G:C&nbsp;&nbsp; A:U&nbsp;&nbsp; G:C&nbsp;&nbsp; G:C&nbsp;&nbsp; <b>U·G</b> &nbsp;&nbsp;← {n} base pairs, and the
+<b>U·G wobble sits exactly on the splice site</b><br>
+<span style="color:{INK2}">that wobble is the signature of a group I intron — it is how the
+ribozyme knows where to cut</span></div>
+<p>So the readout is simple: <b>P1 closed = no splicing possible. P1 open = splicing is
+on the table.</b> A working sensor needs P1 shut without mCherry and open with it.</p>
+
+<figure>{fig_switch(sw)}
+<figcaption>Splice-site docking, with and without mCherry, at each guide length Nina
+built. The two lines are flat and maximally far apart: <b>0.00 off, 1.00 on, at every
+length.</b></figcaption></figure>
+
+<div class="key"><b>The switch is predicted to work — and to work identically at 50 nt
+and at 300 nt.</b> No mCherry, the splice site is shut (0.00). Add mCherry and it docks
+(1.00). Lengthening the guides does not improve it, because there is nothing left to
+improve.</div>
+
+<figure>{fig_sweep_panels(sw)}
+<figcaption>The same six constructs, four different readouts. Only the first panel
+moves, and it moves because longer guides pair more nucleotides — that is the
+definition of a longer guide, not a result. Everything that determines whether the
+sensor can fire is already flat.</figcaption></figure>
+
+<h3>Every number</h3>
+<table class="t"><thead><tr><th>guide length</th>
+<th class="num">P1 off</th><th class="num">P1 on</th>
+<th class="num">guide A / B bound</th><th class="num">A↔B pairs</th>
+<th class="num">guide↔mCherry pairs</th><th class="num">core</th>
+<th>predicted</th><th>in the lab</th></tr></thead><tbody>{rows}</tbody></table>
+<p class="note"><b>P1</b> probability the splice site is docked on the ribozyme's guide ·
+<b>guide A / B bound</b> fraction of each guide paired to mCherry ·
+<b>A↔B pairs</b> expected base pairs joining the two halves ·
+<b>core</b> ribozyme core integrity against the cryo-EM structure.</p>
+
+<div class="key" style="border-left-color:{CRIT}"><b>Model and experiment disagree, and
+that is the useful part.</b><br><br>
+The folding says: assembly works, the splice site docks, the core is intact, at every
+length from 50 to 300. The lab says: no signal, at every length from 50 to 300.<br><br>
+Both cannot be right about the same step. Since the folding covers base pairing and
+nothing else, <b>the failure is almost certainly downstream of base pairing</b> — in
+catalysis, in the protein, or in the cell. Lengthening the guides further is the one
+thing that can now be ruled out: it has been tried across a sixfold range and the model
+says there was never anything there to gain.</div>
+</section>"""
+
+
+# --------------------------------------------------------------------------- #
+# Strand-order lesson + the new conclusion
+# --------------------------------------------------------------------------- #
+def sec_order_lesson(legacy, fixed):
+    def g(d, k, f):
+        r = d[k]["rows"]["AB_target"]
+        return f(r)
+    rows = ""
+    for k in SENSORS_MAIN:
+        if k not in legacy or k not in fixed:
+            continue
+        la = g(legacy, k, lambda r: r.get("a", {}).get("frac_to_target", float("nan")))
+        lb = g(legacy, k, lambda r: r.get("b", {}).get("frac_to_target", float("nan")))
+        fa = g(fixed, k, lambda r: r.get("a", {}).get("frac_to_target", float("nan")))
+        fb = g(fixed, k, lambda r: r.get("b", {}).get("frac_to_target", float("nan")))
+        lab = g(legacy, k, lambda r: r["bridge_ab"])
+        fab = g(fixed, k, lambda r: r["bridge_ab"])
+        rows += (f"<tr><td><b>{k}</b></td>"
+                 f"<td class='num'>{la:.2f} / {lb:.2f}</td>"
+                 f"<td class='num'>{lab:.0f}</td>"
+                 f"<td class='num'>{fa:.2f} / {fb:.2f}</td>"
+                 f"<td class='num'>{fab:.0f}</td></tr>")
+    return f"""
+<h3>A trap worth knowing about, because it changed the answer</h3>
+<p>ViennaRNA folds several RNA strands by laying them end to end and only allowing
+<b>nested</b> structures — pairs are not allowed to cross. Which strand you put in the
+middle therefore decides which interactions are even <i>possible</i>.</p>
+<p>A split sensor has three: guide A on the target, guide B on the target, and the two
+halves clamped to each other. Written as <code>A &amp; B &amp; target</code>, the two
+guide–target duplexes cross, so the software can only build one of them. Written as
+<code>A &amp; target &amp; B</code>, with the target in the middle, all three fit.</p>
+<table class="t"><thead><tr><th rowspan="2">sensor</th>
+<th colspan="2" style="text-align:center">A &amp; B &amp; target <span class="m">(wrong)</span></th>
+<th colspan="2" style="text-align:center">A &amp; target &amp; B <span class="m">(right)</span></th></tr>
+<tr><th class="num">guide A / B bound</th><th class="num">A↔B pairs</th>
+<th class="num">guide A / B bound</th><th class="num">A↔B pairs</th></tr></thead>
+<tbody>{rows}</tbody></table>
+<div class="key"><b>This is also a retraction.</b> An earlier version of this page
+reported that one guide is always poorly engaged, and treated it as a finding about the
+designs. It was an artefact of strand order. With the target in the middle,
+<b>both guides bind fully in every construct</b>. Any conclusion that rested on the
+asymmetry is withdrawn.<br><br>
+Practical rule if you use this yourself: <b>put the target strand between the two
+halves</b>, and check that the structure it returns actually contains the interactions
+your design depends on, rather than trusting the energy number.</div>"""
+
+
+def sec_whats_left(sw):
+    Ls = sorted(sw)
+    return f"""
+<section id="left">
+<div class="step">Step 7</div>
+<h2>What is ruled out, and what to test next</h2>
+
+<h3>Ruled out</h3>
+<table class="t"><thead><tr><th>possible cause</th><th>evidence</th>
+<th>status</th></tr></thead><tbody>
+<tr><td><b>Guides too short</b></td>
+<td>Nina built 50 → 300 nt; none fired. Folding those same six constructs shows every
+functional readout already maxed out at 50 nt.</td>
+<td class="bad">ruled out</td></tr>
+<tr><td><b>The halves don't find each other</b></td>
+<td>Both guides pair mCherry completely, and the 6-nt toehold clamps (≈83 base pairs
+joining the halves) at every length.</td>
+<td class="bad">ruled out <span class="m">in the model</span></td></tr>
+<tr><td><b>The splice site never docks</b></td>
+<td>P1 goes 0.00 → 1.00 on adding mCherry, at every length, with the G·U wobble on the
+splice site.</td>
+<td class="bad">ruled out <span class="m">in the model</span></td></tr>
+<tr><td><b>The payload wrecks the ribozyme fold</b></td>
+<td>Core integrity 0.64 with the target bound — the same band as CBC200 and RENDR15,
+both of which work.</td>
+<td class="bad">ruled out</td></tr>
+<tr><td><b>Reading frame / wrong product</b></td>
+<td>Ligating the 5′ exon at the splice site to the 3′ exon gives a <b>complete 239-residue
+GFP, one stop codon</b>, junction <code>…KTRAEV|KFEGDTL…</code>. The junction codon is
+built from two exon bases plus one — it is in frame.</td>
+<td class="bad">ruled out</td></tr>
+</tbody></table>
+
+<h3>Still open — in the order worth testing</h3>
+<ol>
+<li><b>Does splicing happen at all? Ask the RNA, not the fluorescence.</b><br>
+RT-PCR across the predicted junction, then sequence the product. This is the one
+experiment that splits the problem in half: if the spliced mRNA is there, the ribozyme
+works and the problem is protein-level or quantitative; if it is not, the ribozyme is
+the problem. Everything else is cheaper to interpret once this is known.</li>
+
+<li><b>Is this ribozyme catalytically competent with these exons?</b><br>
+Build the same thing in <i>cis</i> — one RNA, exon–ribozyme–exon, no splitting, no guides.
+If that does not splice, the fault is in the ribozyme or the exon/IGS junction, and no
+amount of sensor engineering helps. Pair it with the dead mutant (G264A) so you can
+tell a real band from background. <b>Folding software cannot see catalysis at all</b> —
+the dead mutant folds identically to the live one.</li>
+
+<li><b>Are both halves and the target in the same place at the same time?</b><br>
+Trans-splicing is a concentration game. Check expression of each half, and that mCherry
+mRNA is abundant in the same compartment. A sensor that is predicted to assemble
+perfectly still does nothing if the partners never meet.</li>
+
+<li><b>Co-transcriptional folding.</b><br>
+Everything on this page is equilibrium folding of naked RNA at 37 °C. In a cell, RNA
+folds as it is made, 5′ first, and is coated with proteins. A 400-nt exon emerging
+before the ribozyme does could trap a structure the equilibrium model never visits.
+This is a known blind spot, not a speculation.</li>
+
+<li><b>The sfGFP split position — lower priority than it looks.</b><br>
+SRau50 splits sfGFP at ≈ residue 112 where RENDR used 66. This is <i>not</i> split-GFP
+complementation — the protein is made whole by RNA ligation, so the halves never need
+to find each other as proteins, and the split position cannot block signal. It only
+affects background, and GFP(1–112) is not fluorescent on its own, so even that is
+unlikely. Worth changing only if you see high background, not absent signal.</li>
+</ol>
+
+<div class="key"><b>If you change one thing, make it the first item.</b> Right now
+"no fluorescence" is consistent with at least four different failures. One RT-PCR
+tells you which half of the problem you are in, and every subsequent experiment gets
+cheaper. Whatever you run next, include a construct known to work in your hands in the
+same plate — otherwise a negative result cannot be attributed.</div>
+
+<h3>What none of this can tell you</h3>
+<ul>
+<li><b>Whether the ribozyme splices.</b> Folding sees base pairs, not chemistry. The
+catalytically dead G264A mutant scores identically to the working ribozyme on every
+number on this page.</li>
+<li><b>Pseudoknots.</b> P3 and P7 are pseudoknots; the model cannot represent P3 at all
+and P7 only partly. Those are core catalytic helices.</li>
+<li><b>Three dimensions.</b> Base pairs are not a fold. Two constructs with identical
+secondary structure can have different tertiary architecture and different activity.</li>
+<li><b>The cell.</b> No proteins, no ribosomes, no transcription kinetics, no turnover,
+no localisation.</li>
+<li><b>Two of the comparison constructs are reconstructions</b> (Step 2), and the
+ChemBioChem arm-length numbers come from a different target, reporter and cell type.</li>
+</ul>
+</section>"""
 
 
 if __name__ == "__main__":

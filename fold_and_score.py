@@ -56,8 +56,31 @@ class Fold:
         return {v: k for k, v in self.concat2intron.items()}
 
 
-def _maps(construct: Construct, strands: list[str], state: str):
-    """Build concat->intron and concat->strand maps for a state's strand order."""
+def _maps(construct: Construct, strands: list[str], state: str,
+          strand_roles: list[str] | None = None):
+    """Build concat->intron and concat->strand maps for a state's strand order.
+
+    `strand_roles` names what each strand in `strands` is ("a", "b" or "t"),
+    so a state can be folded with the strands in any order.  This matters: the
+    multi-strand model is NESTED, so with the order A&B&target the two
+    guide:target duplexes of a split sensor CROSS and cannot both form.  Put
+    the target between the halves (A&target&B) and the whole intended
+    architecture - both guides docked, the toehold clamped, P1 closed - becomes
+    representable."""
+    if strand_roles is not None:
+        pick = {"a": construct.intron_map("a"), "b": construct.intron_map("b")}
+        maps = [pick[r] if r in pick else [None] * len(s)
+                for r, s in zip(strand_roles, strands)]
+        c2i, c2s, cut = {}, {}, []
+        pos = 1
+        for si, (s, m) in enumerate(zip(strands, maps)):
+            cut.append(pos)
+            for local in range(len(s)):
+                if m[local] is not None:
+                    c2i[pos] = m[local]
+                c2s[pos] = si
+                pos += 1
+        return c2i, c2s, cut
     # Determine, per strand, its per-nt intron map.
     # Strand 0 = half A, strand 1 = half B, strand 2 = target (no intron coords).
     maps = []
@@ -86,7 +109,8 @@ def _maps(construct: Construct, strands: list[str], state: str):
     return c2i, c2s, cut
 
 
-def fold_state(construct: Construct, state: str, strands: list[str]) -> Fold:
+def fold_state(construct: Construct, state: str, strands: list[str],
+               strand_roles: list[str] | None = None) -> Fold:
     seq = "&".join(strands)
     fc = RNA.fold_compound(seq)
     mfe_struct, mfe = fc.mfe()
@@ -96,7 +120,7 @@ def fold_state(construct: Construct, state: str, strands: list[str]) -> Fold:
     _, efe = fc.pf()
     bpp = np.array(fc.bpp())
     concat = "".join(strands)
-    c2i, c2s, cut = _maps(construct, strands, state)
+    c2i, c2s, cut = _maps(construct, strands, state, strand_roles)
     return Fold(state, strands, concat, cut, mfe_struct, mfe, efe, bpp,
                 c2i, c2s, len(concat))
 
