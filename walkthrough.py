@@ -830,7 +830,7 @@ def fig_core(d, cf):
     lab = []
     for k in ks:
         w = WORKS[k][0]
-        mark = "\u2713 works" if w == "yes" else ("\u2717 no signal" if w == "no" else "?")
+        mark = "✓ works" if w == "yes" else ("✗ no signal" if w == "no" else "?")
         lab.append(f"{k}\n{mark}")
     ax.set_xticks(x); ax.set_xticklabels(lab, fontsize=9.5)
     ax.set_ylabel("core integrity\n(mean pairing probability)")
@@ -925,8 +925,8 @@ def sec_folding(d, cf, legacy=None):
     for k in SENSORS_MAIN + ["SRau50_110", "SRau50_200"]:
         r, ro = _row(d, k), _row(d, k, "AB")
         w, wn = WORKS[k]
-        v = ("<span class='ok'>\u2713 works</span>" if w == "yes" else
-             "<span class='bad'>\u2717 no signal</span>" if w == "no" else
+        v = ("<span class='ok'>✓ works</span>" if w == "yes" else
+             "<span class='bad'>✗ no signal</span>" if w == "no" else
              "<span class='m'>not built</span>")
         hi = " class='hi'" if k == "SRau50" else ""
         rows += (f"<tr{hi}><td><b>{k}</b><br><span class='m'>{wn}</span></td>"
@@ -951,13 +951,13 @@ of the ribozyme core in the cryo-EM structure (PDB 7EZ0/7EZ2).</p>
 <figcaption><b>Core integrity</b> = how much of the catalytic core the software thinks
 is correctly paired, averaged over the 113 cryo-EM pairs. Two reference lines, both
 computed here with the same metric: the <b>ceiling</b> is the bare ribozyme folded on
-its own with nothing attached ({cf['ceiling']:.2f}) \u2014 no construct can beat it; the
+its own with nothing attached ({cf['ceiling']:.2f}) — no construct can beat it; the
 <b>floor</b> is the same ribozyme with its bases shuffled ({cf['floor']:.2f},
 {cf['n_shuffles']} shuffles), i.e. what "no real structure" looks like.</figcaption></figure>
 
 <div class="key"><b>The bars do not separate the working sensors from the broken one.</b>
 CBC200 gives 24-fold in cells and scores 0.75. SRau50 gives nothing and scores 0.64.
-RENDR15 works and scores 0.61 \u2014 the lowest of all. The ordering is not just weak, it
+RENDR15 works and scores 0.61 — the lowest of all. The ordering is not just weak, it
 runs the wrong way.<br><br>
 This also settles the hypothesis this project started from: <b>the payload does not
 wreck the ribozyme fold.</b> The core survives in all of them.</div>
@@ -969,7 +969,7 @@ helices are missed in <i>every</i> construct, the working ones included, and no 
 systematically worse than the others.</figcaption></figure>
 
 <figure>{fig_bridge(d)}
-<figcaption>Left: base pairs holding the halves onto the target \u2014 the only quantity
+<figcaption>Left: base pairs holding the halves onto the target — the only quantity
 that moves with design, and it moves because longer guides pair more bases. Right: with
 the strands in the right order (below), <b>both</b> guides bind fully in every
 construct.</figcaption></figure>
@@ -979,10 +979,10 @@ construct.</figcaption></figure>
 <th class="num">core OFF</th><th class="num">core ON</th><th class="num">P2 ON</th>
 <th class="num">interference</th><th class="num">target pairs</th>
 <th class="num">F1 vs cryo-EM</th></tr></thead><tbody>{rows}</tbody></table>
-<p class="note"><b>core</b> mean pairing probability over the 113 cryo-EM core pairs \u00b7
-<b>P2</b> the P2 stem-loop \u00b7 <b>interference</b> mean probability that a core
-nucleotide pairs with something outside the core (lower is better) \u00b7
-<b>target pairs</b> expected base pairs joining either half to the target \u00b7
+<p class="note"><b>core</b> mean pairing probability over the 113 cryo-EM core pairs ·
+<b>P2</b> the P2 stem-loop · <b>interference</b> mean probability that a core
+nucleotide pairs with something outside the core (lower is better) ·
+<b>target pairs</b> expected base pairs joining either half to the target ·
 <b>F1</b> agreement between the predicted lowest-energy fold and the cryo-EM core
 (ceiling {cf['ceiling']:.2f} for the bare ribozyme). Note SRau50 has the <i>highest</i>
 F1 of the set.</p>
@@ -996,10 +996,10 @@ before the experiment, this would have passed SRau50 comfortably.<br><br>
 <b>Yes for answering a specific mechanical question.</b> "Does the splice site dock when
 the target arrives, and stay shut when it doesn't?" is a question about base pairs, and
 Step 5 answers it cleanly and reproducibly. The trick is to ask about the one
-interaction your design turns on \u2014 not to read a global score.<br><br>
+interaction your design turns on — not to read a global score.<br><br>
 <b>Yes as a change detector.</b> Fold the redesign next to the original and look for
 something that was intact and is now broken. SRau50 at 110 and 200 nt scores identically
-to SRau50 on every core metric, so those variants introduce no new fold trap \u2014 which
+to SRau50 on every core metric, so those variants introduce no new fold trap — which
 is what you want to know before ordering DNA, and is all the method can honestly tell
 you.</div>
 </section>"""
@@ -1119,7 +1119,9 @@ def build():
     from sensors import all_sensors
     for need, how in (("results/sensors.pkl", "python3 fold_sensors.py  # ~8 min"),
                       ("results/guide_sweep.pkl", "python3 guide_sweep.py  # ~8 min"),
-                      ("results/rendr_model.json", "python3 rendr_model.py")):
+                      ("results/rendr_model.json", "python3 rendr_model.py"),
+                      ("results/p1_detail.json", "python3 p1_detail.py  # ~3 min"),
+                      ("results/rtpcr.json", "python3 rtpcr_design.py")):
         if not os.path.exists(need):
             raise SystemExit(f"missing {need} — run:  {how}")
     sensors = all_sensors()
@@ -1129,14 +1131,16 @@ def build():
     model = json.load(open("results/rendr_model.json"))
     cf = ceiling_and_floor()
     sw = pickle.load(open("results/guide_sweep.pkl", "rb"))
+    pd = json.load(open("results/p1_detail.json"))
+    rt = json.load(open("results/rtpcr.json"))
     legacy = None
     if os.path.exists("results/sensors_legacy_order.pkl"):
         legacy = pickle.load(open("results/sensors_legacy_order.pkl", "rb"))
     toc = " ".join(f'<a href="#{i}">{E(t)}</a>' for i, t in TOC)
     body = "".join([
         sec_papers(), sec_rules(), sec_sequences(sensors), sec_geometry(sensors),
-        sec_dose(), sec_model(model), sec_sweep(sw), sec_folding(d, cf, legacy),
-        sec_whats_left(sw), sec_sources()])
+        sec_dose(), sec_model(model), sec_sweep(pd, sw), sec_folding(d, cf, legacy),
+        sec_whats_left(sw, rt), sec_sources()])
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1149,7 +1153,7 @@ nav.toc a:hover{{border-bottom-color:#1757ac}}
 </style></head><body><div class="page">
 <h1>Split ribozyme RNA sensors — where SRau50 fits</h1>
 <p class="sub">Nina's sensor <b>SRau50</b> should detect <b>mCherry mRNA</b> and light up
-<b>sfGFP</b>. It doesn't \u2014 at any guide length from 50 to 300 nt. This page works
+<b>sfGFP</b>. It doesn't — at any guide length from 50 to 300 nt. This page works
 through what that rules out, against the two published papers the design descends from.
 <b>Short version: the guides are not the problem, and the next experiment is an RT-PCR,
 not another build.</b></p>
@@ -1191,14 +1195,14 @@ def fig_switch(sw):
 def fig_sweep_panels(sw):
     Ls = sorted(sw)
     series = [
-        ("arm \u2194 mCherry base pairs", [sw[L]["ON"]["at"] + sw[L]["ON"]["bt"] for L in Ls],
-         S[1], "rises \u2014 but that is just length restated", None),
-        ("half A \u2194 half B base pairs", [sw[L]["ON"]["ab"] for L in Ls],
-         S[0], "flat \u2014 the clamp is the same clamp", None),
+        ("arm ↔ mCherry base pairs", [sw[L]["ON"]["at"] + sw[L]["ON"]["bt"] for L in Ls],
+         S[1], "rises — but that is just length restated", None),
+        ("half A ↔ half B base pairs", [sw[L]["ON"]["ab"] for L in Ls],
+         S[0], "flat — the clamp is the same clamp", None),
         ("splice-site docking (ON)", [sw[L]["ON"]["p1"] for L in Ls],
-         S[2], "flat at 1.00 \u2014 already perfect at 50", (0, 1.08)),
+         S[2], "flat at 1.00 — already perfect at 50", (0, 1.08)),
         ("ribozyme core integrity (ON)", [sw[L]["ON"]["core"] for L in Ls],
-         S[5], "flat \u2014 the fold does not care", (0, 1.08)),
+         S[5], "flat — the fold does not care", (0, 1.08)),
     ]
     fig, axes = plt.subplots(1, 4, figsize=(12.6, 3.1))
     for ax, (title, y, col, note, ylim) in zip(axes, series):
@@ -1219,7 +1223,7 @@ def fig_sweep_panels(sw):
                            "integrity are flat.")
 
 
-def sec_sweep(sw):
+def sec_sweep(pd, sw):
     Ls = sorted(sw)
     rows = ""
     for L in Ls:
@@ -1241,21 +1245,55 @@ def sec_sweep(sw):
 predicting. All three pieces — Half A, Half B and mCherry — co-folded together at each
 length, twice: <b>without</b> the target and <b>with</b> it.</p>
 
-<h3>The thing that has to happen</h3>
-<p>Bringing the two halves together is not enough. For splicing, the 5′ exon must hand
-its last base to the ribozyme's internal guide — a short helix called <b>P1</b>. In
-SRau50 the exon is on Half A and the guide is on Half B, so this is a genuine
-three-way interaction the software can see. It was located from the sequence, not
-assumed:</p>
-<div class="eqn" style="line-height:1.55;font-size:13.5px">
-Half A  5′ exon &nbsp;… C G C G C C <span class="t2">G A G G U</span> | A A A U A G C A A &nbsp;&nbsp;<span style="color:{INK2}">← then 9 nt of intron</span><br>
-Half B  guide &nbsp;&nbsp;&nbsp;U A G U U A C C U U U <span class="t3">G C C U C</span><br><br>
-&nbsp;&nbsp;G:C&nbsp;&nbsp; A:U&nbsp;&nbsp; G:C&nbsp;&nbsp; G:C&nbsp;&nbsp; <b>U·G</b> &nbsp;&nbsp;← {n} base pairs, and the
-<b>U·G wobble sits exactly on the splice site</b><br>
-<span style="color:{INK2}">that wobble is the signature of a group I intron — it is how the
-ribozyme knows where to cut</span></div>
-<p>So the readout is simple: <b>P1 closed = no splicing possible. P1 open = splicing is
-on the table.</b> A working sensor needs P1 shut without mCherry and open with it.</p>
+<h3>What P1 is, and why everything hangs on it</h3>
+<p>Bringing the two halves together is not enough. A ribozyme has to be <b>told where to
+cut</b>. It is told by a short helix called <b>P1</b>: the 5′ exon's last few bases pair
+with a matching stretch on the ribozyme, called the <b>IGS</b> (internal guide sequence).
+That helix is the ruler that puts the cut site in the active site.</p>
+<p>In SRau50 those two pieces are on <b>different molecules</b> — the exon on Half A, the
+IGS on Half B. So P1 can only form once mCherry has pulled the halves together, and that
+is exactly what makes it the right thing to measure. It was located from the sequence,
+not assumed.</p>
+{p1_visual(pd)}
+<p style="margin-top:20px">Reading the figures, top to bottom:</p>
+<ul>
+<li><b>The two schematics.</b> Without mCherry (left) <i>neither</i> designed helix
+exists. Both lose to something closer by: the five P1 bases pair a look-alike stretch
+~140 nt back in the same exon (97%), and four of the six toehold bases pair the start of
+guide A, just 2 nt downstream (87%). The splice site ends up buried 94% of the time.
+<b>That is exactly the OFF state you want</b> — it is not an accident, it is what the
+sequence does. With mCherry (right) both guides lie down on the target 5 nt apart, the
+toehold clamps across that gap, the splice site is pulled out of hiding and handed to the
+IGS, and P1 closes.</li>
+<li><b>The toehold, base by base.</b> The toehold is six nucleotides on Half A
+(<span class="mono">GGAUCA</span>) and their exact reverse complement on Half B
+(<span class="mono">UGAUCC</span>) — six Watson–Crick pairs. It is the only part of Half A
+that touches Half B directly; it never touches mCherry at all. Its job is mechanical:
+mCherry parks the two guides 5 nt apart, and the toehold staples that gap shut, which is
+what delivers the exon end to within reach of the IGS. Read the two number rows: all six
+pairs sit at 0.00 without mCherry and at 1.00 with it, bar the terminal A·U, which frays
+to 0.81 the way a helix end normally does.</li>
+<li><b>P1, and what it competes against.</b> The two panels show the <i>same five exon
+bases</i> with their two possible partners. On the right is P1 proper: four ordinary pairs
+plus a <b style="color:#dc3c3d">G·U wobble</b> sitting exactly on the cut site — the
+fingerprint of a group I intron, which every one of them uses to mark its splice site.
+On the left is the decoy inside Half A. Notice why it is a real competitor: where P1 wants
+a weak, lopsided G·U, the decoy offers the splice-site U a <b>full A·U pair</b>. Base for
+base the wrong helix is the stronger one, and without mCherry it wins. What mCherry buys
+is not a better helix, it is <b>proximity</b> — the IGS is held right there, so P1 wins
+on entropy rather than on strength. The two number rows in each panel are the switch
+itself: the decoy runs 0.97 → 0.00 and P1 runs 0.00 → 1.00 as mCherry is added. They swap
+cleanly, with nothing in between.</li>
+</ul>
+<p>Every number in those figures is a <b>base-pair probability</b>: the fraction of
+molecules, at equilibrium and at 37 °C, in which those two particular bases are paired to
+each other. 0.00 does not mean "not modelled", it means the pair is essentially never
+made. The box below says exactly how it is computed.</p>
+{p1_math()}
+<div class="note">The readout is therefore binary and easy to read: <b>P1 shut = no
+splicing possible. P1 open = splicing is on the table.</b> A working sensor needs it shut
+without mCherry and open with it. The chart below asks whether guide length changes
+that.</div>
 
 <figure>{fig_switch(sw)}
 <figcaption>Splice-site docking, with and without mCherry, at each guide length Nina
@@ -1343,7 +1381,7 @@ halves</b>, and check that the structure it returns actually contains the intera
 your design depends on, rather than trusting the energy number.</div>"""
 
 
-def sec_whats_left(sw):
+def sec_whats_left(sw, rt=None):
     Ls = sorted(sw)
     return f"""
 <section id="left">
@@ -1376,13 +1414,14 @@ built from two exon bases plus one — it is in frame.</td>
 <td class="bad">ruled out</td></tr>
 </tbody></table>
 
+{sec_rtpcr(rt) if rt else ""}
+
 <h3>Still open — in the order worth testing</h3>
 <ol>
 <li><b>Does splicing happen at all? Ask the RNA, not the fluorescence.</b><br>
-RT-PCR across the predicted junction, then sequence the product. This is the one
-experiment that splits the problem in half: if the spliced mRNA is there, the ribozyme
-works and the problem is protein-level or quantitative; if it is not, the ribozyme is
-the problem. Everything else is cheaper to interpret once this is known.</li>
+The assay above. Fluorescence has been the only readout so far, which is why "no signal"
+is still consistent with four different failures. This is the one experiment that splits
+the problem in half, and everything else gets cheaper to interpret once it is done.</li>
 
 <li><b>Is this ribozyme catalytically competent with these exons?</b><br>
 Build the same thing in <i>cis</i> — one RNA, exon–ribozyme–exon, no splitting, no guides.
@@ -1410,10 +1449,10 @@ affects background, and GFP(1–112) is not fluorescent on its own, so even that
 unlikely. Worth changing only if you see high background, not absent signal.</li>
 </ol>
 
-<div class="key"><b>If you change one thing, make it the first item.</b> Right now
-"no fluorescence" is consistent with at least four different failures. One RT-PCR
-tells you which half of the problem you are in, and every subsequent experiment gets
-cheaper. Whatever you run next, include a construct known to work in your hands in the
+<div class="key"><b>If you change one thing, make it the first item.</b> Fluorescence is
+currently the only thing that has been measured, so "no signal" is consistent with at
+least four different failures. One RT-PCR tells you which half of the problem you are
+in, and every subsequent experiment gets cheaper. Whatever you run next, include a construct known to work in your hands in the
 same plate — otherwise a negative result cannot be attributed.</div>
 
 <h3>What none of this can tell you</h3>
@@ -1431,6 +1470,557 @@ no localisation.</li>
 ChemBioChem arm-length numbers come from a different target, reporter and cell type.</li>
 </ul>
 </section>"""
+
+
+
+
+# --------------------------------------------------------------------------- #
+# P1, drawn
+# --------------------------------------------------------------------------- #
+def _nt(x, y, ch, col, tint, w=30, h=26, fs=14.5):
+    """One nucleotide, drawn as a lettered box centred on x."""
+    return (f'<rect x="{x-w/2:.1f}" y="{y:.1f}" width="{w}" height="{h}" rx="5" '
+            f'fill="{tint}" stroke="{col}" stroke-width="1.4"/>'
+            f'<text x="{x:.1f}" y="{y+h/2+5.2:.1f}" font-size="{fs}" font-weight="700" '
+            f'fill="{INK}" text-anchor="middle" '
+            f'font-family="ui-monospace,Menlo,monospace">{ch}</text>')
+
+
+def _pcol(p):
+    return INK2 if p < 0.15 else (WARN if p < 0.7 else S[0])
+
+
+def _seg(x, y, w, h, role, label="", fs=9.5, rx=4):
+    lab, acc, tint = ROLE.get(role, (role, INK2, "#eee"))
+    t = (f'<text x="{x+w/2:.0f}" y="{y+h/2+3.5:.0f}" font-size="{fs}" fill="{INK}" '
+         f'text-anchor="middle">{E(label)}</text>') if label else ""
+    return (f'<g><title>{E(lab)}</title>'
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" '
+            f'fill="{tint}" stroke="{acc}" stroke-width="1.5"/>{t}</g>')
+
+
+def _rungs(x0, y0, x1, y1, n, color, lw=1.6, pad=0):
+    """n evenly spaced base-pair ticks between two parallel bars."""
+    out = []
+    for k in range(n):
+        f = (k + 0.5) / n
+        x = x0 + (x1 - x0) * f
+        out.append(f'<line x1="{x:.1f}" y1="{y0+pad:.1f}" x2="{x:.1f}" '
+                   f'y2="{y1-pad:.1f}" stroke="{color}" stroke-width="{lw}" '
+                   f'opacity=".75"/>')
+    return "".join(out)
+
+
+def _scissors(x, y, color=CRIT):
+    return (f'<g transform="translate({x:.1f},{y:.1f})">'
+            f'<circle cx="-3" cy="5" r="2.6" fill="none" stroke="{color}" stroke-width="1.5"/>'
+            f'<circle cx="3" cy="5" r="2.6" fill="none" stroke="{color}" stroke-width="1.5"/>'
+            f'<line x1="-3" y1="3" x2="3" y2="-6" stroke="{color}" stroke-width="1.5"/>'
+            f'<line x1="3" y1="3" x2="-3" y2="-6" stroke="{color}" stroke-width="1.5"/></g>')
+
+
+# --------------------------------------------------------------------------- #
+# The toehold, drawn base by base
+# --------------------------------------------------------------------------- #
+def svg_toehold(d):
+    """What the 6-nt toehold is, what it bridges, and whether it is paired."""
+    topA = d["linkerA"]                       # 5'->3' on Half A
+    botB = d["linkerB"][::-1]                 # the partner base under each, 3'->5' on Half B
+    off = [z["p"] for z in d["OFF"]["toehold"]]
+    on = [z["p"] for z in d["ON"]["toehold"]]
+    W, H = 900, 424
+    s = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" '
+         f'aria-label="The 6-nt toehold is a reverse-complement pair of linkers, one on '
+         f'each half. It bridges the 5-nt gap between the two guide footprints on '
+         f'mCherry. Unpaired without mCherry, fully paired with it.">']
+    s.append(f'<text x="0" y="16" font-size="13" font-weight="700" fill="{INK}">'
+             f'The toehold — the only piece of Half A that touches Half B directly</text>')
+    s.append(f'<text x="0" y="34" font-size="11.5" fill="{INK2}">It never touches mCherry. '
+             f'Its job is to close the 5-nt gap between the two guide footprints, so the '
+             f'exon end is delivered right next to the IGS.</text>')
+
+    # ---- band 1: where it sits ------------------------------------------- #
+    # mCherry runs 5'->3' left to right; both guides are antisense, so each half
+    # runs *outward* from the gap.  That is why both tails meet over the gap.
+    yTg = 186
+    s.append(_seg(40, yTg, 350, 20, "siteA", "footprint of guide A"))
+    s.append(_seg(390, yTg, 40, 20, "gap", ""))
+    s.append(_seg(430, yTg, 360, 20, "siteB", "footprint of guide B"))
+    s.append(f'<text x="800" y="{yTg+14}" font-size="10.5" fill="{INK2}">mCherry mRNA</text>')
+    s.append(f'<text x="410" y="{yTg+34}" font-size="9.5" fill="{INK}" '
+             f'text-anchor="middle" font-weight="700">5-nt gap</text>')
+
+    yG = 158
+    s.append(_seg(40, yG, 350, 18, "guide", "guide A (antisense)"))
+    s.append(_seg(430, yG, 360, 18, "guide", "guide B (antisense)"))
+    s.append(_rungs(46, yG + 18, 384, yTg, 13, S[1], 1.3, 0))
+    s.append(_rungs(436, yG + 18, 784, yTg, 13, S[1], 1.3, 0))
+
+    # the two toeholds, stacked over the gap
+    yA1, yB1 = 122, 86
+    s.append(_seg(384, yA1, 60, 18, "linker", ""))
+    s.append(_seg(384, yB1, 60, 18, "linker", ""))
+    for k in range(6):
+        x = 388 + (440 - 388) * (k + 0.5) / 6
+        s.append(f'<line x1="{x:.1f}" y1="{yB1+18}" x2="{x:.1f}" y2="{yA1}" '
+                 f'stroke="{S[2]}" stroke-width="2" opacity=".9"/>')
+    s.append(f'<path d="M388 {yA1+18} L392 {yG}" stroke="{S[2]}" stroke-width="2"/>')
+    s.append(f'<path d="M440 {yB1+18} C 452 118, 436 142, 432 {yG}" fill="none" '
+             f'stroke="{S[2]}" stroke-width="2"/>')
+    s.append(f'<text x="376" y="{yA1+28}" font-size="10" fill="{S[2]}" '
+             f'text-anchor="end" font-weight="700">the clamp — 6 bp</text>')
+    s.append(f'<line x1="380" y1="{yA1+24}" x2="398" y2="{yA1+12}" stroke="{S[2]}" '
+             f'stroke-width="1.2"/>')
+
+    # the two tails, running outward from the gap
+    s.append(_seg(444, yA1, 346, 18, "reporter5", "sfGFP 5′ exon"))
+    s.append(_seg(344, yB1, 40, 18, "igs", "IGS"))
+    s.append(_seg(120, yB1, 224, 18, "rz3", "3′ exon ← ribozyme"))
+    s.append(f'<text x="0" y="{yA1+13}" font-size="10" fill="{INK2}">Half A</text>')
+    s.append(f'<text x="0" y="{yB1+13}" font-size="10" fill="{INK2}">Half B</text>')
+
+    # P1 would form between the exon's 3' end and the IGS - a few nt apart
+    s.append(_scissors(470, yA1 - 16))
+    s.append(f'<text x="484" y="{yA1-8}" font-size="9.5" fill="{CRIT}" font-weight="700">'
+             f'3′ end of the exon = the splice site</text>')
+    s.append(f'<path d="M452 {yA1+4} C 478 76, 414 64, 382 {yB1-2}" fill="none" '
+             f'stroke="{S[3]}" stroke-width="2.2" stroke-dasharray="5 3"/>')
+    s.append(f'<text x="420" y="60" font-size="11" fill="#7a5600" font-weight="700" '
+             f'text-anchor="middle">P1</text>')
+    s.append(f'<text x="0" y="66" font-size="10.5" fill="#7a5600" font-weight="700">'
+             f'the clamp leaves the splice site a few nt from the IGS — that helix is P1</text>')
+    # 5'/3' end markers
+    for x, y, t, anc in ((36, yG+13, "3′", "end"), (394, yG+13, "5′", "start"),
+                         (426, yG+13, "3′", "end"), (794, yG+13, "5′", "start"),
+                         (794, yA1+13, "5′", "start"), (116, yB1+13, "3′", "end")):
+        s.append(f'<text x="{x}" y="{y}" font-size="9.5" fill="{INK2}" '
+                 f'text-anchor="{anc}" font-family="ui-monospace,Menlo,monospace">{t}</text>')
+
+    # ---- band 2: the six pairs -------------------------------------------- #
+    x0, dx, yA2 = 300, 52, 256
+    s.append(f'<line x1="0" y1="{yA2-16}" x2="{W}" y2="{yA2-16}" stroke="{GRID}" '
+             f'stroke-width="1"/>')
+    s.append(f'<text x="0" y="{yA2+18}" font-size="10.5" fill="{INK2}">Half A</text>')
+    s.append(f'<text x="0" y="{yA2+32}" font-size="9.5" fill="{INK2}">3′ end of toehold</text>')
+    s.append(f'<text x="0" y="{yA2+96}" font-size="10.5" fill="{INK2}">Half B</text>')
+    s.append(f'<text x="0" y="{yA2+110}" font-size="9.5" fill="{INK2}">read 3′→5′</text>')
+    s.append(f'<text x="{x0-36}" y="{yA2+18}" font-size="12.5" fill="{INK2}" '
+             f'font-family="ui-monospace,Menlo,monospace">5′</text>')
+    s.append(f'<text x="{x0-36}" y="{yA2+96}" font-size="12.5" fill="{INK2}" '
+             f'font-family="ui-monospace,Menlo,monospace">3′</text>')
+    for k in range(6):
+        x = x0 + k * dx
+        s.append(_nt(x, yA2, topA[k], S[2], "#cdf5ec"))
+        s.append(_nt(x, yA2 + 68, botB[k], S[2], "#cdf5ec"))
+        s.append(f'<line x1="{x}" y1="{yA2+28}" x2="{x}" y2="{yA2+66}" stroke="{INK2}" '
+                 f'stroke-width="2.2" opacity=".55"/>')
+    s.append(f'<text x="{x0+5*dx+44}" y="{yA2+54}" font-size="10.5" fill="{INK2}">'
+             f'six Watson–Crick pairs</text>')
+    # probability rows
+    for row, (lab, vals, tint) in enumerate((
+            ("no mCherry", off, "#f7f8f9"), ("with mCherry", on, "#eef5fe"))):
+        y = yA2 + 108 + row * 30
+        s.append(f'<rect x="{x0-dx/2-4}" y="{y}" width="{6*dx+8}" height="24" rx="5" '
+                 f'fill="{tint}"/>')
+        s.append(f'<text x="{x0-dx/2-14}" y="{y+16}" font-size="10.5" fill="{INK2}" '
+                 f'text-anchor="end">{lab}</text>')
+        for k, p in enumerate(vals):
+            s.append(f'<text x="{x0+k*dx}" y="{y+16}" font-size="11" '
+                     f'font-weight="700" fill="{_pcol(p)}" text-anchor="middle" '
+                     f'font-family="ui-monospace,Menlo,monospace">{p:.2f}</text>')
+    s.append(f'<text x="{x0+5*dx+44}" y="{yA2+124}" font-size="10" fill="{INK2}">'
+             f'all six stuck elsewhere →</text>')
+    s.append(f'<text x="{x0+5*dx+44}" y="{yA2+154}" font-size="10" fill="{S[0]}">'
+             f'clamped; only the last pair frays</text>')
+    s.append("</svg>")
+    return "".join(s)
+
+
+# --------------------------------------------------------------------------- #
+# P1: the same five bases, two possible partners
+# --------------------------------------------------------------------------- #
+def svg_p1_choice(d):
+    exon = d["exon5"]                 # GAGGU, 5'->3', last base = the splice site
+    igs = d["igs5"][::-1]             # partner under each exon base, 3'->5'
+    # the decoy: the same five bases paired back inside Half A (measured, not assumed)
+    decoy = ["C", "U", "C", "C", "A"]
+    dec_on = [z["p"] for z in d["ON"]["decoy"]]
+    dec_off = [z["p"] for z in d["OFF"]["decoy"]]
+    p1_on = [z["p"] for z in d["ON"]["p1"]]
+    p1_off = [z["p"] for z in d["OFF"]["p1"]]
+    W, H = 900, 376
+    s = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" '
+         f'aria-label="The same five exon bases have two possible partners: a decoy helix '
+         f'inside Half A, which wins without mCherry, and Half B’s IGS, which forms P1 '
+         f'and wins with mCherry.">']
+    s.append(f'<text x="0" y="16" font-size="13" font-weight="700" fill="{INK}">'
+             f'P1 — the same five bases, two possible partners</text>')
+    s.append(f'<text x="0" y="34" font-size="11.5" fill="{INK2}">The 3′ end of the sfGFP '
+             f'exon can pair with Half B’s IGS — that helix is P1 — or with a '
+             f'look-alike stretch 140 nt back inside Half A. Only one can happen at a time.</text>')
+
+    def panel(ox, title, sub, partner, rows, col, tint, cut, verdict, vcol, vtint,
+              foot, bulge=None):
+        g = [f'<rect x="{ox}" y="54" width="420" height="304" rx="8" fill="#ffffff" '
+             f'stroke="{col}" stroke-width="1.6"/>']
+        g.append(f'<text x="{ox+16}" y="78" font-size="12" font-weight="700" fill="{col}">'
+                 f'{title}</text>')
+        g.append(f'<text x="{ox+16}" y="95" font-size="10.5" fill="{INK2}">{sub}</text>')
+        x0, dx, yT = ox + 112, 54, 116
+        g.append(f'<text x="{ox+16}" y="{yT+18}" font-size="10" fill="{INK2}">exon 5′→3′</text>')
+        g.append(f'<text x="{ox+16}" y="{yT+96}" font-size="10" fill="{INK2}">partner 3′→5′</text>')
+        for k in range(5):
+            x = x0 + k * dx
+            last = k == 4
+            g.append(_nt(x, yT, exon[k], CRIT if last else S[0],
+                         "#fdeaea" if last else "#dbeafe"))
+            g.append(_nt(x, yT + 78, partner[k], CRIT if last else col,
+                         "#fdeaea" if last else tint))
+            if last and cut:
+                g.append(f'<circle cx="{x}" cy="{yT+53}" r="4.2" fill="{CRIT}"/>')
+            else:
+                g.append(f'<line x1="{x}" y1="{yT+28}" x2="{x}" y2="{yT+76}" '
+                         f'stroke="{INK2}" stroke-width="2.2" opacity=".55"/>')
+        if bulge is not None:
+            bx = x0 + 0.5 * dx
+            g.append(_nt(bx, yT + 104, bulge, col, tint, 24, 20, 11.5))
+            g.append(f'<path d="M{x0+13} {yT+95} C {bx-6} {yT+112}, {bx+6} {yT+112}, '
+                     f'{x0+dx-13} {yT+95}" fill="none" stroke="{col}" stroke-width="1.3"/>')
+            g.append(f'<text x="{bx+22}" y="{yT+118}" font-size="8.5" fill="{INK2}">'
+                     f'bulged out</text>')
+        if cut:
+            xl = x0 + 4 * dx
+            g.append(_scissors(xl + 30, yT + 44))
+            g.append(f'<text x="{xl+30}" y="{yT+72}" font-size="9" fill="{CRIT}" '
+                     f'text-anchor="middle" font-weight="700">cut</text>')
+        g.append(f'<text x="{ox+404}" y="{yT+142}" font-size="9.5" fill="{CRIT}" '
+                 f'text-anchor="end">{foot}</text>')
+        for r, (lab, vals, bg) in enumerate(rows):
+            y = yT + 152 + r * 28
+            g.append(f'<rect x="{x0-dx/2-4}" y="{y}" width="{5*dx+8}" height="22" rx="5" '
+                     f'fill="{bg}"/>')
+            g.append(f'<text x="{x0-dx/2-12}" y="{y+15}" font-size="10" fill="{INK2}" '
+                     f'text-anchor="end">{lab}</text>')
+            for k, p in enumerate(vals):
+                g.append(f'<text x="{x0+k*dx}" y="{y+15}" font-size="10.5" '
+                         f'font-weight="700" fill="{_pcol(p)}" text-anchor="middle" '
+                         f'font-family="ui-monospace,Menlo,monospace">{p:.2f}</text>')
+        g.append(f'<rect x="{ox+16}" y="{yT+212}" width="388" height="28" rx="6" '
+                 f'fill="{vtint}"/>')
+        g.append(f'<text x="{ox+28}" y="{yT+231}" font-size="11" font-weight="700" '
+                 f'fill="{vcol}">{verdict}</text>')
+        return "".join(g)
+
+    s.append(panel(0, "Partner 1 — a decoy inside Half A",
+                   "a look-alike stretch ~140 nt back in the sfGFP exon",
+                   decoy,
+                   [("no mCherry", dec_off, "#fdeaea"), ("with mCherry", dec_on, "#f7f8f9")],
+                   S[7], "#fdeaea", False,
+                   "wins when mCherry is absent — and it is the stronger helix",
+                   CRIT, "#fdeaea",
+                   "a full A·U on the splice site, not a wobble", bulge="A"))
+    s.append(panel(480, "Partner 2 — Half B’s IGS  =  this is P1",
+                   "the productive helix: it puts the cut site in the active site",
+                   list(igs),
+                   [("no mCherry", p1_off, "#f7f8f9"), ("with mCherry", p1_on, "#eef5fe")],
+                   S[3], "#fdefc9", True,
+                   "wins when mCherry is present — on proximity, not strength",
+                   S[0], "#eef5fe",
+                   "G·U wobble, exactly on the cut site"))
+    s.append(f'<path d="M424 200 L470 200" stroke="{INK2}" stroke-width="1.5" '
+             f'stroke-dasharray="3 3"/>')
+    s.append(f'<text x="447" y="192" font-size="15" fill="{INK2}" text-anchor="middle">'
+             f'vs</text>')
+    s.append("</svg>")
+    return "".join(s)
+
+
+def _duplex(x, y, w, n, top, bot, p, label, sub="paired", rung=INK2):
+    """A short duplex: two stacked bars with n rungs, and its pairing number."""
+    (rt, tl), (rb, bl) = top, bot
+    g = [f'<text x="{x}" y="{y-6}" font-size="10.5" fill="{INK}" font-weight="700">'
+         f'{label}</text>']
+    g.append(_seg(x, y, w, 18, rt, tl, 9))
+    g.append(_seg(x, y + 40, w, 18, rb, bl, 9))
+    for k in range(n):
+        xx = x + 6 + (w - 12) * (k + 0.5) / n
+        g.append(f'<line x1="{xx:.1f}" y1="{y+18}" x2="{xx:.1f}" y2="{y+40}" '
+                 f'stroke="{rung}" stroke-width="2" opacity=".65"/>')
+    g.append(f'<text x="{x+w+10}" y="{y+34}" font-size="13" font-weight="700" '
+             f'fill="{_pcol(p)}" font-family="ui-monospace,Menlo,monospace">{p:.2f}</text>')
+    g.append(f'<text x="{x+w+58}" y="{y+34}" font-size="9" fill="{INK2}">{sub}</text>')
+    return "".join(g)
+
+
+def svg_p1_off(d):
+    """OFF: both designed helices lose to a partner inside Half A."""
+    W, H = 470, 352
+    dec = float(np.mean([z["best_p"] for z in d["OFF"]["alt_exon"]]))
+    toe4 = float(np.mean([z["best_p"] for z in d["OFF"]["alt_linker"][:4]]))
+    s = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" '
+         f'aria-label="Without mCherry both designed helices lose: the toehold pairs the '
+         f'start of guide A and the P1 bases pair a decoy inside the exon.">']
+    s.append(f'<text x="0" y="15" font-size="13" font-weight="700" fill="{INK}">'
+             f'OFF — no mCherry</text>')
+    s.append(f'<text x="0" y="33" font-size="10.5" fill="{INK2}">'
+             f'Neither designed helix forms. Both lose to a closer partner inside Half A.</text>')
+    s.append(_duplex(0, 72, 230, 5,
+                     ("reporter5", "the exon’s last 5 bases"),
+                     ("reporter5", "a look-alike ~140 nt back"), dec,
+                     "P1 — instead it pairs a decoy",
+                     "paired — wrong partner", S[7]))
+    s.append(_scissors(458, 56))
+    s.append(f'<text x="442" y="64" font-size="9" fill="{CRIT}" text-anchor="end">'
+             f'splice site · 94% buried</text>')
+    s.append(_duplex(0, 178, 230, 4,
+                     ("linker", "toehold on Half A"),
+                     ("guide", "start of guide A, 2 nt away"), toe4,
+                     "the toehold — 4 of its 6 bases fold back",
+                     "paired — wrong partner", S[2]))
+    s.append(f'<text x="0" y="266" font-size="10.5" fill="{INK}" font-weight="700">'
+             f'Half B</text>')
+    s.append(_seg(0, 274, 110, 18, "linker", "toehold", 9))
+    s.append(_seg(116, 274, 60, 18, "igs", "IGS", 9))
+    s.append(f'<text x="186" y="287" font-size="10" fill="{INK2}">'
+             f'both free — nothing within reach to grab</text>')
+    s.append(f'<rect x="0" y="296" width="{W}" height="52" rx="6" fill="#f7f8f9"/>')
+    s.append(f'<text x="12" y="313" font-size="10.5" fill="{INK}" font-weight="700">'
+             f'the designed helices: toehold 0.00 · P1 0.00</text>')
+    s.append(f'<text x="12" y="327" font-size="10" fill="{INK2}">'
+             f'what you see above is what formed instead</text>')
+    s.append(f'<text x="12" y="341" font-size="10" fill="{GOOD}">'
+             f'this is the OFF state you want — and the model says you have it</text>')
+    s.append("</svg>")
+    return "".join(s)
+
+
+def svg_p1_on(d):
+    """ON: mCherry docks both guides, the toehold clamps, P1 closes."""
+    W, H = 470, 352
+    p1 = float(np.mean([z["p"] for z in d["ON"]["p1"]]))
+    toe = float(np.mean([z["p"] for z in d["ON"]["toehold"]]))
+    s = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" '
+         f'aria-label="With mCherry both guides dock, the toehold clamps across the 5-nt '
+         f'gap and P1 closes on the IGS.">']
+    s.append(f'<text x="0" y="15" font-size="13" font-weight="700" fill="{S[0]}">'
+             f'ON — mCherry present</text>')
+    s.append(f'<text x="0" y="33" font-size="10.5" fill="{INK2}">'
+             f'The same four pieces, now paired the way they were designed to be.</text>')
+    s.append(_duplex(0, 72, 230, 5,
+                     ("reporter5", "the exon’s last 5 bases"),
+                     ("igs", "the IGS on Half B"), p1,
+                     "P1 — closed", "paired", S[3]))
+    s.append(_scissors(458, 56))
+    s.append(f'<text x="442" y="64" font-size="9" fill="{CRIT}" text-anchor="end">'
+             f'splice site · in the active site</text>')
+    s.append(_duplex(0, 178, 230, 6,
+                     ("linker", "toehold on Half A"),
+                     ("linker", "toehold on Half B"), toe,
+                     "the toehold — clamped", "paired", S[2]))
+    s.append(f'<text x="0" y="266" font-size="10.5" fill="{INK}" font-weight="700">'
+             f'and both guides are on mCherry</text>')
+    s.append(_seg(0, 274, 150, 18, "guide", "guide A", 9))
+    s.append(_seg(156, 274, 150, 18, "guide", "guide B", 9))
+    s.append(f'<text x="316" y="287" font-size="13" font-weight="700" fill="{S[0]}" '
+             f'font-family="ui-monospace,Menlo,monospace">1.00</text>')
+    s.append(f'<text x="364" y="287" font-size="9" fill="{INK2}">paired, both</text>')
+    s.append(f'<rect x="0" y="296" width="{W}" height="52" rx="6" fill="#eef5fe"/>')
+    s.append(f'<text x="12" y="313" font-size="10.5" fill="{S[0]}" font-weight="700">'
+             f'the designed helices: toehold {toe:.2f} · P1 {p1:.2f}</text>')
+    s.append(f'<text x="12" y="327" font-size="10" fill="{INK2}">'
+             f'every designed pair is made; only the toehold’s last pair frays</text>')
+    s.append(f'<text x="12" y="341" font-size="10" fill="{GOOD}">'
+             f'this is the ON state you want — and the model says you have it too</text>')
+    s.append("</svg>")
+    return "".join(s)
+
+
+def p1_visual(d):
+    return f"""
+<div class="cmp" style="grid-template-columns:1fr 1fr">
+  <div class="card">{svg_p1_off(d)}</div>
+  <div class="card" style="border-color:{S[0]}">{svg_p1_on(d)}</div>
+</div>
+<div class="card" style="margin-top:18px">{svg_toehold(d)}</div>
+<div class="card" style="margin-top:18px">{svg_p1_choice(d)}</div>
+"""
+
+
+def p1_math():
+    return """<details style="margin-top:14px"><summary>Where the numbers under each base pair come from</summary>
+<p class="m">They all come out of <b>ViennaRNA 2.8.0</b>, the same way, in three steps:</p>
+<ol class="m">
+<li>The three molecules are folded <b>as one complex</b> — <span class="mono">Half A &amp;
+mCherry &amp; Half B</span> — at 37 °C with the Turner 2004 energy rules
+(<span class="mono">RNA.fold_compound</span>, dangling ends on).</li>
+<li><span class="mono">mfe()</span> gives the single best structure; that energy is then
+used to rescale the Boltzmann factors
+(<span class="mono">exp_params_rescale</span>) so the next step does not overflow on a
+1,200-nt complex.</li>
+<li><span class="mono">pf()</span> sums over <b>every</b> structure the complex could
+adopt, weighting each by e<sup>−ΔG/RT</sup>. <span class="mono">bpp()</span> then reads
+out, for each pair of positions <i>i,j</i>, the share of that total which comes from
+structures where <i>i</i> is paired to <i>j</i>.</li>
+</ol>
+<p class="m">So <b>0.98 means: in 98% of the molecules at equilibrium, those two bases are
+paired to each other.</b> It is a population fraction, not a confidence or a score.</p>
+<p class="m">For a helix (P1, the toehold) the pairs are <b>not</b> taken from the folded
+structure — they are located in the sequence first, by walking out from the splice site
+and checking which bases can legally pair, and the probability of each of those
+<i>designed</i> pairs is then looked up. The single figure quoted as "P1 = 1.00" or
+"toehold = 0.00" is the mean over the 5 (or 6) designed pairs. Looking up designed pairs
+rather than reading off the fold is what makes "the helix did not form" a measurable
+statement instead of an absence.</p>
+<p class="m">Two caveats worth keeping in mind. The model is <b>nested</b>: pairs cannot
+cross, so the strand order matters and some real arrangements are not representable at
+all (Step 6). And it is an <b>equilibrium</b> model with no ribosomes, no helicases and
+no co-transcriptional folding — it says which structures are favourable, not which ones
+the cell actually reaches.</p>
+</details>"""
+
+
+
+# --------------------------------------------------------------------------- #
+# The diagnostic RT-PCR
+# --------------------------------------------------------------------------- #
+def svg_rtpcr(r):
+    W, H = 900, 250
+    amp = r["spliced"]["amplicon_nt"]
+    s = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" '
+         f'aria-label="The primer pair spans two separate molecules when unspliced, so '
+         f'it gives no product; after splicing both sites are on one mRNA and it gives '
+         f'a {amp} bp band.">']
+
+    def arrow(x, y, w, color, flip=False):
+        d = (f'M{x+w} {y} L{x+8} {y} L{x+8} {y-4} L{x} {y+3} L{x+8} {y+10} L{x+8} {y+6} '
+             f'L{x+w} {y+6} Z') if flip else \
+            (f'M{x} {y} L{x+w-8} {y} L{x+w-8} {y-4} L{x+w} {y+3} L{x+w-8} {y+10} '
+             f'L{x+w-8} {y+6} L{x} {y+6} Z')
+        return f'<path d="{d}" fill="{color}"/>'
+
+    # --- unspliced ---
+    s.append(f'<text x="0" y="16" font-size="12.5" font-weight="700" fill="{INK}">'
+             f'If it did NOT splice — two separate molecules</text>')
+    s.append(_seg(0, 34, 250, 22, "reporter5", "sfGFP 5′ exon"))
+    s.append(_seg(250, 34, 18, 22, "linker", ""))
+    s.append(_seg(268, 34, 90, 22, "guide", "guide A"))
+    s.append(arrow(150, 26, 54, S[7]))
+    s.append(f'<text x="177" y="22" font-size="9" fill="{S[7]}" text-anchor="middle" '
+             f'font-weight="700">F</text>')
+    s.append(f'<text x="366" y="50" font-size="11" fill="{INK2}">Half A</text>')
+    s.append(_seg(470, 34, 70, 22, "guide", "guide B"))
+    s.append(_seg(540, 34, 16, 22, "linker", ""))
+    s.append(_seg(556, 34, 26, 22, "igs", ""))
+    s.append(_seg(582, 34, 130, 22, "rz3", "ribozyme"))
+    s.append(_seg(712, 34, 150, 22, "reporter3", "sfGFP 3′ exon"))
+    s.append(arrow(770, 26, 54, S[7], flip=True))
+    s.append(f'<text x="797" y="22" font-size="9" fill="{S[7]}" text-anchor="middle" '
+             f'font-weight="700">R</text>')
+    s.append(f'<text x="870" y="50" font-size="11" fill="{INK2}">Half B</text>')
+    s.append(f'<path d="M210 76 L760 76" stroke="{CRIT}" stroke-width="1.6" '
+             f'stroke-dasharray="6 5"/>')
+    s.append(f'<circle cx="485" cy="76" r="11" fill="#fdeaea" stroke="{CRIT}" '
+             f'stroke-width="1.6"/>')
+    s.append(f'<text x="485" y="80.5" font-size="12" fill="{CRIT}" text-anchor="middle" '
+             f'font-weight="700">✕</text>')
+    s.append(f'<text x="485" y="100" font-size="11" fill="{CRIT}" text-anchor="middle" '
+             f'font-weight="700">no product — the primers are on different RNAs</text>')
+
+    # --- spliced ---
+    s.append(f'<text x="0" y="148" font-size="12.5" font-weight="700" fill="{S[0]}">'
+             f'If it DID splice — one continuous mRNA</text>')
+    s.append(_seg(120, 166, 300, 22, "reporter5", "sfGFP 5′ exon"))
+    s.append(_seg(420, 166, 360, 22, "reporter3", "sfGFP 3′ exon"))
+    s.append(f'<line x1="420" y1="160" x2="420" y2="194" stroke="{INK}" stroke-width="2"/>')
+    s.append(f'<text x="420" y="156" font-size="10" fill="{INK}" text-anchor="middle" '
+             f'font-weight="700">junction</text>')
+    s.append(arrow(246, 158, 54, S[7]))
+    s.append(f'<text x="273" y="154" font-size="9" fill="{S[7]}" text-anchor="middle" '
+             f'font-weight="700">F</text>')
+    s.append(arrow(546, 158, 54, S[7], flip=True))
+    s.append(f'<text x="573" y="154" font-size="9" fill="{S[7]}" text-anchor="middle" '
+             f'font-weight="700">R</text>')
+    s.append(f'<path d="M246 208 L600 208" stroke="{S[6]}" stroke-width="2"/>')
+    s.append(f'<path d="M246 203 L246 213 M600 203 L600 213" stroke="{S[6]}" '
+             f'stroke-width="2"/>')
+    s.append(f'<text x="423" y="228" font-size="12" fill="{S[6]}" text-anchor="middle" '
+             f'font-weight="700">one band, {amp} bp — sequence it to confirm</text>')
+    s.append(f'<text x="0" y="244" font-size="10" fill="{INK2}">'
+             f'Drawn to scale within each row; the two rows are not to the same scale.</text>')
+    s.append("</svg>")
+    return "".join(s)
+
+
+def sec_rtpcr(r):
+    sp = r["spliced"]
+    a, b = r["halfA_present"], r["halfB_present"]
+    j = sp["junction_30"]
+    return f"""
+<h3>The assay, spelled out</h3>
+<p>The architecture does the work for you. Before splicing, the sfGFP 5′ exon and the
+sfGFP 3′ exon are on <b>two different RNA molecules</b>, so a forward primer in one and a
+reverse primer in the other cannot make anything. After splicing they are on
+<b>one</b> molecule. No probe, no junction-spanning primer, no quantitation — a band or
+no band.</p>
+<div class="card">{svg_rtpcr(r)}</div>
+
+<table class="t" style="margin-top:18px"><thead><tr><th>primer</th>
+<th>sequence 5′→3′</th><th class="num">nt</th><th class="num">Tm</th>
+<th>sits in</th></tr></thead><tbody>
+<tr><td><b>F</b> — diagnostic</td><td><code>{sp['fwd']}</code></td>
+<td class="num">{len(sp['fwd'])}</td><td class="num">{sp['fwd_tm']} °C</td>
+<td>sfGFP 5′ exon (Half A)</td></tr>
+<tr><td><b>R</b> — diagnostic</td><td><code>{sp['rev']}</code></td>
+<td class="num">{len(sp['rev'])}</td><td class="num">{sp['rev_tm']} °C</td>
+<td>sfGFP 3′ exon (Half B)</td></tr>
+<tr class="hi"><td colspan="5"><b>Product only from spliced mRNA: {sp['amplicon_nt']} bp</b>,
+with the junction {sp['junction_at']} bp in — far enough from either end to read cleanly
+by Sanger.</td></tr>
+<tr><td>F — Half A present</td><td><code>{a['fwd']}</code></td><td class="num">{len(a['fwd'])}</td>
+<td class="num">{a['fwd_tm']} °C</td><td rowspan="2">both inside the sfGFP 5′ exon →
+{a['amplicon_nt']} bp</td></tr>
+<tr><td>R — Half A present</td><td><code>{a['rev']}</code></td><td class="num">{len(a['rev'])}</td>
+<td class="num">{a['rev_tm']} °C</td></tr>
+<tr><td>F — Half B present</td><td><code>{b['fwd']}</code></td><td class="num">{len(b['fwd'])}</td>
+<td class="num">{b['fwd_tm']} °C</td><td rowspan="2">both inside the ribozyme →
+{b['amplicon_nt']} bp</td></tr>
+<tr><td>R — Half B present</td><td><code>{b['rev']}</code></td><td class="num">{len(b['rev'])}</td>
+<td class="num">{b['rev_tm']} °C</td></tr>
+</tbody></table>
+<p class="note">Tm by nearest-neighbour (SantaLucia 1998) at 50 mM Na⁺, 250 nM primer —
+all four pairs within 0.5 °C of each other, so one annealing temperature works for the
+whole plate. Each diagnostic primer site occurs <b>exactly once</b> across both halves,
+checked against the real sequences.</p>
+
+<details><summary>the expected junction sequence, for checking the Sanger read</summary>
+<div class="seqwrap"><pre class="seq">    <span class="r r-reporter5">{j[:30]}</span><span class="r r-reporter3">{j[30:]}</span>
+    <span style="color:{INK2}">{'^'*30}|{'^'*29}</span>
+    <span style="color:{INK2}">sfGFP 5′ exon, ends at the splice site   sfGFP 3′ exon</span></pre></div>
+<p>The last base before the junction is the <b>U</b> of the G·U wobble (read as <b>T</b> in
+the cDNA). If the read runs straight from one exon into the other with nothing in
+between, the ribozyme spliced correctly.</p></details>
+
+<h3>How to read the result</h3>
+<table class="t"><thead><tr><th class="num">{sp['amplicon_nt']} bp band</th>
+<th>halves detected</th><th>what it means</th><th>next</th></tr></thead><tbody>
+<tr><td class="num"><span class="ok">yes</span></td><td>both</td>
+<td><b>The ribozyme works.</b> mRNA is being made and spliced correctly. The problem is
+downstream — protein folding, maturation, or simply too little product.</td>
+<td>quantify it (qPCR or ddPCR) against a construct that does fluoresce</td></tr>
+<tr><td class="num"><span class="bad">no</span></td><td>both</td>
+<td><b>The halves are there and are not splicing.</b> The sensor logic or the catalysis
+is at fault — which is what the <i>cis</i> control below separates.</td>
+<td>build the <i>cis</i> positive control, plus the G264A dead mutant</td></tr>
+<tr><td class="num"><span class="bad">no</span></td><td>one or neither</td>
+<td><b>It never got started.</b> Expression, stability or delivery — nothing to do with
+the design.</td>
+<td>fix expression before anything else</td></tr>
+</tbody></table>
+<p class="note">Run a <b>no-RT control</b> on every sample. If both halves are expressed
+from the same plasmid, that plasmid is a perfect template for the diagnostic pair and
+will give the band without any RNA involved — the no-RT lane is what tells you the
+difference. If the halves are on separate plasmids, the pair cannot amplify from DNA at
+all, which is cleaner; worth checking which case you are in before running it.</p>"""
 
 
 if __name__ == "__main__":
