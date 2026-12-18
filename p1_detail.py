@@ -81,7 +81,9 @@ def detail(L, verbose=True):
         if st == "OFF":
             decoy_local = [z["best_partner_concat"] - ba for z in alt]
         decoy = [{"p": float(f.P(ba + offA_ex + j + m, ba + decoy_local[m])),
-                  "local_a": decoy_local[m]} for m in range(n)]
+                  "local_a": decoy_local[m],
+                  "exon": out["exon5"][m],
+                  "base": A[decoy_local[m]]} for m in range(n)]
 
         sp = top(ba + offA_ex + u, "splice")
         sp["partner_local_a"] = sp["best_partner_concat"] - ba

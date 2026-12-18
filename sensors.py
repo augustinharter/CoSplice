@@ -19,9 +19,11 @@ Provenance, stated per construct (this matters; do not let it get lost):
   RENDR15                   Gambill et al., Nat Commun 2023, split-15 toehold.
       Parts EXACT, transcribed from Supplementary Tables 1 & 5: Ribozyme (387
       nt), P1_loop_03, Stem_01/Stem_02, Guide_05/Guide_06.  Assembly modelled:
-      the sfGFP exons are taken from SRau50 (same protein), cut at residue 66
-      (RENDR's validated chromophore split), and the RNA input is the window the
-      supplementary guides are the reverse complement of.
+      the sfGFP exons are taken from SRau50 (same protein) and cut after nt 199,
+      the unique register in the whole CDS where IGS_01 makes a 6-bp P1 with a
+      G.U wobble on the splice site (codon 67 -- the validated chromophore
+      split), and the RNA input is the window the supplementary guides are the
+      reverse complement of.
 
   SRau50                    Nina's sensor.  EXACT, as supplied (data/*.fa).
 
@@ -42,6 +44,28 @@ LINKER_B = "UGAUCC"                 # RENDR Stem_02 = revcomp(Stem_01)
 assert revcomp(LINKER_A) == LINKER_B
 
 GAP = 5                             # nt between the two target footprints, both papers
+
+
+PAIRS_OK = {("A", "U"), ("U", "A"), ("G", "C"), ("C", "G"), ("G", "U"), ("U", "G")}
+
+
+def _p1_cut(cds: str, igs: str) -> int:
+    """The split site an IGS implies: the cut that gives the longest P1 helix
+    with a G.U wobble sitting on the 5' splice site, as every group I intron has.
+    Returns the number of nucleotides in the 5' exon."""
+    best = (0, None)
+    for cut in range(6, len(cds)):                 # cut = index of last exon base
+        if {cds[cut], igs[0]} != {"G", "U"}:
+            continue
+        n = 0
+        while (n < 10 and cut - n >= 0 and n < len(igs)
+               and (cds[cut - n], igs[n]) in PAIRS_OK):
+            n += 1
+        if n > best[0]:
+            best = (n, cut)
+    if best[1] is None:
+        raise ValueError("no P1 register found for this IGS")
+    return best[1] + 1
 
 
 def rna(s: str) -> str:
@@ -107,7 +131,11 @@ def build_rendr15() -> Construct:
     gfp5_full = next(s.seq for s in nina.half_a if s.role == "reporter5")
     gfp3_full = next(s.seq for s in nina.half_b if s.role == "reporter3")
     gfp_cds = gfp5_full + gfp3_full                      # contiguous sfGFP ORF
-    cut = 66 * 3                                         # RENDR splits at residue 66
+    # The split site is not assumed: it is the one position in the whole CDS
+    # where RENDR's IGS_01 (GGGUCA) makes a full 6-bp P1 with a G.U wobble on
+    # the 5' splice site, which is nt 199 -- inside codon 67, i.e. the residue-66
+    # chromophore split the paper describes.
+    cut = _p1_cut(gfp_cds, rna(RENDR["IGS_01"]))
     gfp5, gfp3 = gfp_cds[:cut], gfp_cds[cut:]
 
     g1 = rna(RENDR["Guide_05"])                          # 20 nt, supplementary
@@ -121,10 +149,12 @@ def build_rendr15() -> Construct:
         Segment("linker", LINKER_A),
         Segment("guide", g1),
     ]
+    # P1_loop_03 is intron 11..21 (one substitution vs wild type); IGS_01 is the
+    # re-engineered IGS at 22..27; the supplementary Ribozyme is 28..414.
     half_b = [
         Segment("guide", g2),
         Segment("linker", LINKER_B),
-        Segment("igs", rna(RENDR["P1_loop_03"])),
+        Segment("igs", rna(RENDR["P1_loop_03"]) + rna(RENDR["IGS_01"])),
         Segment("rz3", rna(RENDR["Ribozyme"]), intron_from=28),
         Segment("reporter3", gfp3),
     ]

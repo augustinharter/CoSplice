@@ -79,10 +79,20 @@ def p1_anchor(construct, max_bp=9):
 
     Returns (exon_start, igs_start, n_pairs) in local 0-based coordinates."""
     ex = next(s.seq for s in construct.half_a if s.role == "reporter5")
-    igs = next(s.seq for s in construct.half_b if s.role == "igs")
+    # The helix is NOT confined to the segment labelled "igs": in SRau50 its
+    # last base pair is made by the first nucleotide of the ribozyme itself
+    # (canonical intron 27).  Search the whole of Half B from the IGS onward,
+    # with the index still measured from the start of the IGS segment, which is
+    # what p1_concat expects.
+    seq_b, off = construct.seq_b(), 0
+    for seg in construct.half_b:
+        if seg.role == "igs":
+            break
+        off += len(seg.seq)
+    igs = seq_b[off:off + 60]
     u, k = splice_site(construct)
     if k == 0:
-        return None
+        u = len(ex) - 1
     # the splice-site base pairs SOME base p of the IGS; the helix then grows
     # back along the exon and forward along the IGS.  Scan p, keep the longest.
     # Tie-break on the group I intron's signature: the splice-site base pairs
