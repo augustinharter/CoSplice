@@ -1059,7 +1059,92 @@ contacts this model cannot represent at all; that is also why the bare intron to
 """
 
 
-def sec_p1_test(cp, pc):
+def sec_p1_why(why):
+    """Why RENDR15's P1 does not form: one knockout settles it."""
+    p = why["parts"]
+    R = {r["label"]: r for r in why["RENDR15"]}
+    S_ = {r["label"]: r for r in why["SRau50"]}
+    built, loopless = R["as built"], R["P1 loop deleted"]
+    silent, both = R["5′ exon's near-repeat rewritten silently"], R["both"]
+    cen = built["exon_census"]
+
+    cells = ""
+    for z in cen:
+        held = z["partners"][0] if z["partners"] else {"where": "—", "p": 0.0}
+        who = ("the P1 loop" if held["where"].startswith("igs[") and
+               int(held["where"][4:-1]) < 11 else
+               "the IGS" if held["where"].startswith("igs[") else held["where"])
+        cells += (f"<tr><td class='mono'>{E(z['base'])}</td>"
+                  f"<td class='num'>{z['paired']:.2f}</td>"
+                  f"<td>{E(who)}</td><td class='num'>{held['p']:.2f}</td></tr>")
+
+    def krow(lab, r, note, cls=""):
+        return (f"<tr class='{cls}'><td>{E(lab)}</td><td class='num'>{r['p1']:.3f}</td>"
+                f"<td class='num'>{r['splice_paired']:.2f}</td><td>{note}</td></tr>")
+
+    return f"""
+<p><b>So why doesn't it form? One knockout settles it.</b></p>
+
+<p>The IGS does not sit on its own. Immediately 5′ of it, on the same molecule, is
+RENDR's P1 loop — <span class="mono">{E(p['p1_loop'])}</span>, their part
+<span class="mono">P1_loop_03</span>, 11 nucleotides upstream of the guide sequence it
+is meant to support. And because RENDR's IGS is
+<span class="mono">{E(p['igs'])}</span>, the split site <i>has</i> to end
+<span class="mono">...{E(p['designed_site'])}</span>. Line those two up and the problem
+is visible by eye: the loop's <span class="mono">GUUA</span> reads the exon's
+<span class="mono">UGAC</span> — the first four bases of P1's own target.
+<b>The loop and the IGS are competing for the same four nucleotides.</b></p>
+
+<p>In the folded complex the loop wins. Here is what each of the six P1 bases is
+actually holding on to:</p>
+
+<table class="t"><thead><tr><th>exon base</th><th class="num">paired at all</th>
+<th>held by</th><th class="num">how often</th></tr></thead><tbody>{cells}</tbody></table>
+<p class="m" style="margin-top:6px">The first four are taken by the loop ~90% of the
+time. The last two — including the splice site itself — are simply left dangling. The
+displaced IGS slides a few nucleotides upstream onto the C-rich stretch
+<span class="mono">ACCACCC</span> and makes four or five pairs there instead.</p>
+
+<p><b>Knock the suspects out one at a time.</b> Each row is the same ON-state fold with
+one thing changed:</p>
+
+<table class="t"><thead><tr><th>RENDR15, ON state</th><th class="num">P1</th>
+<th class="num">splice site paired</th><th>what it tells you</th></tr></thead><tbody>
+{krow("as built", built, "the result we started from")}
+{krow("5′ exon's near-repeat rewritten (silent)", silent,
+      "<span class='bad'>no rescue</span> — the upstream register was a symptom")}
+{krow("P1 loop deleted", loopless,
+      "<b class='ok'>rescued</b> — this is the cause", "hi")}
+{krow("both", both, "no better than deleting the loop alone")}
+</tbody></table>
+
+<p>Deleting eleven nucleotides takes P1 from <b>{built['p1']:.3f} to
+{loopless['p1']:.2f}</b> and the splice site from {built['splice_paired']:.2f} to
+{loopless['splice_paired']:.2f}. Nothing else comes close. Rewriting the exon's
+near-repeat — a silent change, same protein — moves P1 from {built['p1']:.3f} to only
+{silent['p1']:.3f}.</p>
+
+<div class="key"><b>And the control says the loop is not a bad part.</b> SRau50 carries
+the same P1 loop — Nina kept it — and her P1 is fine at
+{S_['as built']['p1']:.3f}, because her split site ends
+<span class="mono">CGAGGU</span>, which the loop cannot read. Take the loop
+<i>out</i> of SRau50 and it gets <b>worse</b>:
+{S_['as built']['p1']:.2f} → {S_['P1 loop deleted']['p1']:.2f}. The loop helps her and
+hurts RENDR, purely because of the sequence each design's IGS forces at the split
+site.</div>
+
+<div class="note"><b>Is the competition real, or is it the model?</b> Both parts are
+RENDR's own and the four-nucleotide overlap is forced by their IGS, so the
+<i>sequence</i> conflict is real. Whether it matters in a cell is another question:
+in a folded group I intron the region 5′ of the IGS is not a loose strand — it is
+built into the P1 extension and is not free to go fishing. An equilibrium, nested,
+naked-RNA model has no way to know that, so it lets the loop roam and capture the
+exon. That is a concrete, named failure mode of the method, and the reason the
+P1 numbers above should not be read as a verdict on either sensor.</div>
+"""
+
+
+def sec_p1_test(cp, pc, why):
     """The one helix that gates splicing, measured in both designs."""
     sr, rn = cp["SRau50"], cp["RENDR15"]
     sd = next(r for r in sr["candidates"] if r["designed"])
@@ -1154,11 +1239,20 @@ the control was run: <b>trim Nina's target to just the two footprints</b> and fo
 <p class="m" style="margin-top:6px">Identical to three decimals with a 7× shorter target.
 Target length is not the explanation.</p>
 
-<div class="key"><b>On the single measurement that gates splicing, the model ranks the
-broken sensor far above the working one</b> — {full['p1']:.2f} against {ren['p1']:.2f}.
-Combined with P7 (0.85 in the 2006 design, 0.00 in RENDR) this is the clearest statement
-the project can make: <b>these folding numbers cannot be used to diagnose SRau50</b>,
-because on a sensor known to splice they say splicing is impossible.</div>
+{sec_p1_why(why)}
+
+<div class="key"><b>Where that leaves P1.</b> On the one measurement that gates
+splicing the model ranks the broken sensor far above the working one —
+{full['p1']:.2f} against {ren['p1']:.2f} — and the knockout above shows exactly why:
+eleven nucleotides of RENDR's own P1 loop, which a naked equilibrium model lets roam
+and a folded intron would not. So the honest reading is not "RENDR can't splice" and
+not "SRau50's P1 is fine". It is that <b>P1 as computed here is not a verdict on
+either sensor.</b><br><br>
+The project's central claim does not rest on it. <b>CBC60 and CBC200 are built from
+exact published sequences</b>, with no graft and no reconstruction, one gives no signal
+and the other 24-fold — and they score the same, 0.75. That, plus 0 of 33 cryo-EM
+helices tracking whether a sensor works, is what says <b>these folding numbers cannot
+diagnose SRau50.</b></div>
 
 <div class="note"><b>A correction, and what it cost.</b> This section only became possible
 after fixing the RENDR reconstruction. RENDR's supplementary lists both a
@@ -1174,7 +1268,7 @@ this document has been recomputed from that assembly.</div>
 """
 
 
-def sec_folding(d, cf, hc, swap, cp, pc, legacy=None):
+def sec_folding(d, cf, hc, swap, cp, pc, why, legacy=None):
     rows = ""
     for k in SENSORS_MAIN + ["SRau50_110", "SRau50_200"]:
         r, ro = _row(d, k), _row(d, k, "AB")
@@ -1201,7 +1295,7 @@ verdict on SRau50 is worth little. So here are the published designs put through
 identical pipeline. Every number is measured against one yardstick: the 113 base pairs
 of the ribozyme core in the cryo-EM structure (PDB 7EZ0/7EZ2).</p>
 
-{sec_p1_test(cp, pc)}
+{sec_p1_test(cp, pc, why)}
 
 <figure>{fig_core(d, cf)}
 <figcaption><b>Core integrity</b> = how much of the catalytic core the software thinks
@@ -1387,7 +1481,8 @@ def build():
                       ("results/helix_compare.json", "python3 helix_compare.py"),
                       ("results/helix_cause.json", "python3 helix_cause.py"),
                       ("results/cryptic_p1.json", "python3 cryptic_p1.py"),
-                      ("results/p1_context.json", "python3 p1_context.py")):
+                      ("results/p1_context.json", "python3 p1_context.py"),
+                      ("results/p1_why.json", "python3 p1_why.py")):
         if not os.path.exists(need):
             raise SystemExit(f"missing {need} — run:  {how}")
     sensors = all_sensors()
@@ -1404,13 +1499,14 @@ def build():
     swap = json.load(open("results/helix_cause.json"))
     cp = json.load(open("results/cryptic_p1.json"))
     pc = json.load(open("results/p1_context.json"))
+    w = json.load(open("results/p1_why.json"))
     legacy = None
     if os.path.exists("results/sensors_legacy_order.pkl"):
         legacy = pickle.load(open("results/sensors_legacy_order.pkl", "rb"))
     toc = " ".join(f'<a href="#{i}">{E(t)}</a>' for i, t in TOC)
     body = "".join([
         sec_papers(), sec_rules(), sec_sequences(sensors), sec_geometry(sensors),
-        sec_dose(), sec_model(model), sec_sweep(pd, ps, sw), sec_folding(d, cf, hc, swap, cp, pc, legacy),
+        sec_dose(), sec_model(model), sec_sweep(pd, ps, sw), sec_folding(d, cf, hc, swap, cp, pc, w, legacy),
         sec_whats_left(sw, rt), sec_sources()])
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
