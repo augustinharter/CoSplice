@@ -204,6 +204,7 @@ summary:before{content:"▸ ";color:#666}
 details[open]>summary:before{content:"▾ "}
 details>*:not(summary){font-size:15px}
 details.tv summary{font-weight:500;color:#666}
+.big{font-size:40px;line-height:1;font-weight:700;color:#191919;letter-spacing:-.02em;margin-bottom:6px}
 .note{border-left:3px solid #c2c2c2;padding:4px 0 4px 14px;color:#666;
       font-size:14px;margin:14px 0}
 .key{border-left:3px solid #f47230;background:#fff8f3;padding:14px 16px;
@@ -844,7 +845,7 @@ def fig_core(d, cf):
                            "construct works in the lab.")
 
 
-def fig_helix_heat(d):
+def fig_helix_heat(d, hc=None):
     ks = SENSORS_MAIN
     hel = [h for h in _row(d, "SRau50")["helices"]
            if not np.isnan(_row(d, "SRau50")["helices"][h])]
@@ -852,13 +853,20 @@ def fig_helix_heat(d):
                                           if h not in ("P2", "P2.1", "P4", "P7")]
     order = [h for h in order if h in hel]
     M = np.array([[_row(d, k)["helices"].get(h, np.nan) for h in order] for k in ks])
-    fig, ax = plt.subplots(figsize=(11.4, 2.9))
+    labs = [f"{k}  {'OK' if WORKS[k][0] == 'yes' else 'x'}" for k in ks]
+    if hc is not None:
+        bare = {r["helix"]: r["bare"] for r in hc["rows"]}
+        M = np.vstack([[bare.get(h, np.nan) for h in order], M])
+        labs = ["bare ribozyme  —"] + labs
+    fig, ax = plt.subplots(figsize=(11.4, 3.3))
     im = ax.imshow(M, cmap="Blues", vmin=0, vmax=1, aspect="auto")
     ax.set_xticks(range(len(order)))
     ax.set_xticklabels(order, rotation=55, ha="right", fontsize=8)
-    ax.set_yticks(range(len(ks)))
-    ax.set_yticklabels([f"{k}  {'✓' if WORKS[k][0]=='yes' else '✗'}" for k in ks],
+    ax.set_yticks(range(len(labs)))
+    ax.set_yticklabels([l.replace("OK", "✓").replace("  x", "  ✗") for l in labs],
                        fontsize=9.5)
+    if hc is not None:
+        ax.axhline(0.5, color=INK, lw=1.4)
     for i in range(M.shape[0]):
         for j in range(M.shape[1]):
             if not np.isnan(M[i, j]):
@@ -872,8 +880,8 @@ def fig_helix_heat(d):
     cb.set_label("pairing probability", color=INK2, fontsize=9)
     cb.ax.tick_params(colors=INK2, labelsize=8)
     cb.outline.set_visible(False)
-    ax.set_title("Helix by helix, ON state — the pattern does not sort working from "
-                 "broken", fontsize=11, color=INK, loc="left", pad=10)
+    ax.set_title("Helix by helix, ON state — with the intron folded alone on top, as "
+                 "the model's own ceiling", fontsize=11, color=INK, loc="left", pad=10)
     return fig_to_img(fig, "Heatmap of per-helix pairing probability for five sensors.")
 
 
@@ -920,7 +928,135 @@ def fig_bridge(d):
                            "other only partly, and which one flips between designs.")
 
 
-def sec_folding(d, cf, legacy=None):
+def fig_exon_swap(swap):
+    """Swap the reporter's 3' exon and the predicted ribozyme core comes back."""
+    rows = swap["cases"]
+    labs, vals, cols = [], [], []
+    for r in rows:
+        labs.append(r["label"].replace("Half B as built", "as built")
+                    .replace("  with", " +").replace(" with", " +"))
+        vals.append(r["overall"])
+        cols.append(S[0] if r["kind"] == "same" else
+                    (S[2] if r["kind"] == "swap" else INK2))
+    fig, ax = plt.subplots(figsize=(10.4, 3.4))
+    y = np.arange(len(labs))[::-1]
+    ax.barh(y, vals, color=cols, height=0.62)
+    for yi, v in zip(y, vals):
+        ax.text(v + 0.012, yi, f"{v:.2f}", va="center", fontsize=9.5, color=INK)
+    ax.axvline(swap.get("ceiling", 0.834), color=CRIT, lw=1.4, ls="--", zorder=4)
+    ax.text(0.834, len(labs) - 0.2, " bare intron, 0.83", color=CRIT, fontsize=9,
+            va="bottom")
+    ax.set_yticks(y); ax.set_yticklabels(labs, fontsize=9)
+    ax.set_xlim(0, 1.0); ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
+    ax.set_xlabel("ribozyme core integrity of Half B folded alone\n"
+                  "(mean pairing probability over the cryo-EM core pairs)")
+    style_ax(ax)
+    ax.tick_params(axis="y", length=0)
+    return fig_to_img(fig, "Replacing the sfGFP 3' exon with the 2006 design's bla exon "
+                           "restores the predicted ribozyme core almost to the "
+                           "bare-intron ceiling.")
+
+
+def sec_helix(hc, swap):
+    from collections import Counter
+    rows = hc["rows"]
+    cnt = Counter(r["verdict"] for r in rows)
+    ks = hc["sensors"]
+    split = [r for r in rows if r["verdict"] == "splits the designs, not the outcome"]
+    never = [r["helix"] for r in rows if r["verdict"] == "model never forms it"]
+
+    def cell(v):
+        c = "ok" if v >= 0.5 else ("bad" if v < 0.15 else "warn")
+        return f'<td class="num {c}">{v:.2f}</td>'
+
+    trs = "".join(
+        f'<tr><td class="mono">{E(r["helix"])}</td>'
+        + cell(r["bare"])
+        + "".join(cell(r["on"][k]) for k in ks)
+        + "</tr>" for r in split)
+    sw = "".join(
+        f'<tr><td>{E(c["label"])}</td><td class="num">{c["overall"]:.3f}</td>'
+        + "".join(f'<td class="num">{c["helices"][h]:.2f}</td>'
+                  for h in ("P4", "H127_195", "H131_192", "P7"))
+        + "</tr>" for c in swap["cases"])
+
+    return f"""
+<h3>The helices that differ between the designs — and whether that means anything</h3>
+<p>Every helix named in the heatmap is <b>real</b>: the names come from the cryo-EM
+structures of the <i>Tetrahymena</i> intron (7EZ0 / 7EZ2), so the question is never
+whether the helix exists, only whether the model reproduces it. Two patterns in that
+heatmap are worth taking seriously, because they are the two the eye lands on: some
+helices form only in the 2006 design, and <span class="mono">P2.1</span> forms only in
+RENDR and SRau50.</p>
+
+<p>To read them you need the control the heatmap was missing: <b>the intron folded
+entirely on its own</b>, nothing else in the tube. That is the best this model can do on
+this molecule ({hc['bare_overall']:.2f} over the cryo-EM core pairs), so any helix absent
+there is a limit of the model, not a fault of a design. It is now the top row.</p>
+
+<div class="cmp" style="grid-template-columns:repeat(3,1fr)">
+  <div class="card"><div class="big">{cnt['model never forms it']}</div>
+  <p class="m">cryo-EM helices the model <b>never</b> builds, not even for the bare
+  intron: <span class="mono">{E(', '.join(never))}</span>. Nothing can be concluded from
+  these.</p></div>
+  <div class="card"><div class="big">{cnt['forms in every design']}</div>
+  <p class="m">helices that form in <b>every</b> design, working and broken alike. These
+  cannot separate anything either.</p></div>
+  <div class="card" style="border-color:{CRIT}">
+  <div class="big" style="color:{CRIT}">0</div>
+  <p class="m">helices that <b>track whether the sensor works</b>. Not one — out of
+  {len(rows)} tested.</p></div>
+</div>
+
+<p>The remaining {cnt['splits the designs, not the outcome']} do differ between designs,
+and they differ sharply. But look at which way they cut:</p>
+
+<table class="t"><thead><tr><th>helix</th>
+<th class="num">intron alone</th>{''.join(f'<th class="num">{E(k)}</th>' for k in ks)}
+</tr></thead><tbody>{trs}</tbody></table>
+<p class="m" style="margin-top:6px"><b>CBC110 / CBC200 and RENDR15 splice in the lab;
+CBC60 and SRau50 do not.</b> Every row above splits 2006-design vs RENDR-design — it
+never splits working vs broken. RENDR and SRau50 have nearly the same profile, and one
+of them works.</p>
+
+<div class="key"><b>The sharpest case is <span class="mono">P7</span>.</b> P7 is the
+guanosine-binding site: no group I intron can splice without it. The model gives it
+0.77 for the bare intron, 0.85 for the 2006 design — and <b>0.00 for RENDR</b>, which is
+a published, working sensor. The same goes for <span class="mono">P4</span>, which the
+bare intron forms at 0.87 and <i>every</i> sensor at 0.00. A model that abolishes the
+catalytic core of a sensor that demonstrably splices is not a model you can use to
+condemn a sensor that does not.</p></div>
+
+<h3>So where do those differences come from? The reporter, not the ribozyme</h3>
+<p>The split is already visible in <b>Half B folded on its own</b>, before the target or
+the other half is anywhere near — so the cause is inside Half B. The three designs differ
+there in the 3′ exon they carry: β-lactamase in 2006, sfGFP in RENDR and SRau50. Tracing
+where the core bases go instead settles it: in the 2006 half they stay inside the
+ribozyme; in RENDR and SRau50 a third to a half of them are paired to
+<span class="mono">reporter3</span> — the sfGFP exon itself.</p>
+<p>The swap confirms it. Put the 2006 design's exon on SRau50's Half B, change nothing
+else, and the predicted core climbs from 0.66 to <b>0.82</b> — the bare-intron ceiling —
+with P4 going 0.07 → 0.83 and P7 0.55 → 0.76.</p>
+
+<figure>{fig_exon_swap(swap)}
+<figcaption>Half B folded alone, with its 3′ exon swapped. Blue = as built;
+green = the other design's exon; grey = no 3′ exon at all.</figcaption></figure>
+
+<table class="t"><thead><tr><th>Half B, folded alone</th><th class="num">core</th>
+<th class="num">P4</th><th class="num">H127_195</th><th class="num">H131_192</th>
+<th class="num">P7</th></tr></thead><tbody>{sw}</tbody></table>
+
+<div class="note"><b>Read this as a property of the model, not a verdict on sfGFP.</b>
+RENDR carries the same sfGFP exon, scores the <i>worst</i> predicted core of the three
+(0.62), and works in the lab. What the swap shows is that ViennaRNA's score for the
+ribozyme core is dominated by whatever long exon is bolted to it — which is exactly why
+that score cannot be used to rank sensors. The real intron is held together by tertiary
+contacts this model cannot represent at all; that is also why the bare intron tops out at
+{hc['bare_overall']:.2f} rather than 1.00.</div>
+"""
+
+
+def sec_folding(d, cf, hc, swap, legacy=None):
     rows = ""
     for k in SENSORS_MAIN + ["SRau50_110", "SRau50_200"]:
         r, ro = _row(d, k), _row(d, k, "AB")
@@ -962,11 +1098,14 @@ runs the wrong way.<br><br>
 This also settles the hypothesis this project started from: <b>the payload does not
 wreck the ribozyme fold.</b> The core survives in all of them.</div>
 
-<figure>{fig_helix_heat(d)}
+<figure>{fig_helix_heat(d, hc)}
 <figcaption>Same story at helix resolution. Helices are named by the intron positions
 they join; P2, P4 and P7 are the landmark ones. Dark = confidently paired. Several
 helices are missed in <i>every</i> construct, the working ones included, and no row is
-systematically worse than the others.</figcaption></figure>
+systematically worse than the others. The top row is the intron folded entirely on its
+own — the best this model can do on this molecule.</figcaption></figure>
+
+{sec_helix(hc, swap)}
 
 <figure>{fig_bridge(d)}
 <figcaption>Left: base pairs holding the halves onto the target — the only quantity
@@ -1121,7 +1260,11 @@ def build():
                       ("results/guide_sweep.pkl", "python3 guide_sweep.py  # ~8 min"),
                       ("results/rendr_model.json", "python3 rendr_model.py"),
                       ("results/p1_detail.json", "python3 p1_detail.py  # ~3 min"),
-                      ("results/rtpcr.json", "python3 rtpcr_design.py")):
+                      ("results/rtpcr.json", "python3 rtpcr_design.py"),
+                      ("results/p1_detail_sweep.json",
+                       "python3 p1_detail.py 50 100 150 200 250 300"),
+                      ("results/helix_compare.json", "python3 helix_compare.py"),
+                      ("results/helix_cause.json", "python3 helix_cause.py")):
         if not os.path.exists(need):
             raise SystemExit(f"missing {need} — run:  {how}")
     sensors = all_sensors()
@@ -1133,13 +1276,16 @@ def build():
     sw = pickle.load(open("results/guide_sweep.pkl", "rb"))
     pd = json.load(open("results/p1_detail.json"))
     rt = json.load(open("results/rtpcr.json"))
+    ps = json.load(open("results/p1_detail_sweep.json"))
+    hc = json.load(open("results/helix_compare.json"))
+    swap = json.load(open("results/helix_cause.json"))
     legacy = None
     if os.path.exists("results/sensors_legacy_order.pkl"):
         legacy = pickle.load(open("results/sensors_legacy_order.pkl", "rb"))
     toc = " ".join(f'<a href="#{i}">{E(t)}</a>' for i, t in TOC)
     body = "".join([
         sec_papers(), sec_rules(), sec_sequences(sensors), sec_geometry(sensors),
-        sec_dose(), sec_model(model), sec_sweep(pd, sw), sec_folding(d, cf, legacy),
+        sec_dose(), sec_model(model), sec_sweep(pd, ps, sw), sec_folding(d, cf, hc, swap, legacy),
         sec_whats_left(sw, rt), sec_sources()])
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -1223,7 +1369,39 @@ def fig_sweep_panels(sw):
                            "integrity are flat.")
 
 
-def sec_sweep(pd, sw):
+def fig_decoy_sweep(ps):
+    """The decoy competes at 50 nt; at 100 nt and beyond the splice site is simply
+    loose.  Either way P1 stays shut without mCherry."""
+    Ls = sorted(int(k) for k in ps)
+    dec = [float(np.mean([z["p"] for z in ps[str(L)]["OFF"]["decoy"]])) for L in Ls]
+    spl = [ps[str(L)]["OFF"]["splice"]["p_paired"] for L in Ls]
+    p1o = [float(np.mean([z["p"] for z in ps[str(L)]["OFF"]["p1"]])) for L in Ls]
+    p1n = [float(np.mean([z["p"] for z in ps[str(L)]["ON"]["p1"]])) for L in Ls]
+    fig, ax = plt.subplots(figsize=(9.2, 3.9))
+    for y, col, lab in ((spl, S[1], "splice site paired to anything (no mCherry)"),
+                        (dec, CRIT, "the decoy helix itself"),
+                        (p1n, S[0], "P1, with mCherry"),
+                        (p1o, INK2, "P1, without mCherry")):
+        ax.plot(Ls, y, "-o", color=col, lw=2.2, ms=7, markeredgecolor=SURF,
+                markeredgewidth=1.8, label=lab, zorder=3)
+    ax.annotate("at 50 nt the splice site is\nlocked inside the decoy", (50, 0.936),
+                xytext=(20, -2), textcoords="offset points", fontsize=9.2,
+                color=S[1], va="top", weight="bold")
+    ax.annotate("from 100 nt on it is simply loose —\nand P1 still does not form",
+                (200, 0.192), xytext=(-10, -8), textcoords="offset points",
+                fontsize=9.2, color=S[1], va="top", ha="center", weight="bold")
+    ax.set_xticks(Ls); ax.set_ylim(-0.08, 1.14)
+    ax.set_yticks([0, 0.5, 1.0])
+    ax.set_xlabel("guide length (nt per half)")
+    ax.set_ylabel("pairing probability")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.26), ncol=2, fontsize=9,
+              frameon=False, labelcolor=INK2)
+    style_ax(ax)
+    return fig_to_img(fig, "Across 50-300 nt P1 stays 0.00 without mCherry and 1.00 "
+                           "with it; only the way the OFF state is reached changes.")
+
+
+def sec_sweep(pd, ps, sw):
     Ls = sorted(sw)
     rows = ""
     for L in Ls:
@@ -1290,6 +1468,33 @@ molecules, at equilibrium and at 37 °C, in which those two particular bases are
 each other. 0.00 does not mean "not modelled", it means the pair is essentially never
 made. The box below says exactly how it is computed.</p>
 {p1_math()}
+<h3>Does that decoy survive longer guides?</h3>
+<p>The decoy was measured at the 50-nt design point, so it is fair to ask whether it is
+an artefact of that one length. Repeating the whole measurement at 100, 150, 200, 250 and
+300 nt says no — but it does change the story a little.</p>
+
+<figure>{fig_decoy_sweep(ps)}
+<figcaption>The same four quantities at each guide length Nina built. The two P1 lines
+never move. The two OFF-state lines do.</figcaption></figure>
+
+<ul>
+<li><b>The switch is untouched.</b> P1 is 0.000 without mCherry and 1.000 with it at
+every length, and the toehold is 0.000 / 0.967 at every length. The decoy is gone in the
+ON state everywhere (0.000).</li>
+<li><b>But the OFF state is reached differently.</b> At 50 nt the splice site is
+<i>locked</i> — 94% paired, in the decoy helix 140 nt upstream. From 100 nt on, that
+decoy loses: the exon end instead makes a weaker, local contact near the guide junction,
+and the splice site itself is paired only <b>19%</b> of the time. The decoy's own strength
+drops from 0.97 to 0.34 and then stays there — 100, 150, 200, 250 and 300 nt give
+<i>identical</i> numbers to three decimals.</li>
+</ul>
+
+<div class="note"><b>Worth knowing, but it does not rescue the length hypothesis.</b> A
+loose splice site is arguably a worse OFF state than a locked one — there is less holding
+it out of trouble — yet P1 still does not form, because the thing P1 needs is not a free
+splice site, it is Half B's IGS held next to it. Longer guides do not do that; only
+mCherry does.</div>
+
 <div class="note">The readout is therefore binary and easy to read: <b>P1 shut = no
 splicing possible. P1 open = splicing is on the table.</b> A working sensor needs it shut
 without mCherry and open with it. The chart below asks whether guide length changes
@@ -1528,7 +1733,7 @@ def svg_toehold(d):
     botB = d["linkerB"][::-1]                 # the partner base under each, 3'->5' on Half B
     off = [z["p"] for z in d["OFF"]["toehold"]]
     on = [z["p"] for z in d["ON"]["toehold"]]
-    W, H = 900, 424
+    W, H = 900, 520
     s = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" '
          f'aria-label="The 6-nt toehold is a reverse-complement pair of linkers, one on '
          f'each half. It bridges the 5-nt gap between the two guide footprints on '
@@ -1540,64 +1745,81 @@ def svg_toehold(d):
              f'exon end is delivered right next to the IGS.</text>')
 
     # ---- band 1: where it sits ------------------------------------------- #
-    # mCherry runs 5'->3' left to right; both guides are antisense, so each half
-    # runs *outward* from the gap.  That is why both tails meet over the gap.
-    yTg = 186
-    s.append(_seg(40, yTg, 350, 20, "siteA", "footprint of guide A"))
-    s.append(_seg(390, yTg, 40, 20, "gap", ""))
-    s.append(_seg(430, yTg, 360, 20, "siteB", "footprint of guide B"))
-    s.append(f'<text x="800" y="{yTg+14}" font-size="10.5" fill="{INK2}">mCherry mRNA</text>')
-    s.append(f'<text x="410" y="{yTg+34}" font-size="9.5" fill="{INK}" '
-             f'text-anchor="middle" font-weight="700">5-nt gap</text>')
+    # Both guides are antisense to mCherry, so BOTH halves run the same way on
+    # screen: 3' at the left, 5' at the right, antiparallel to the target.  Each
+    # half gets its own lanes and its own colour, and is drawn as one continuous
+    # path.  Half A carries everything upstream of the splice site and Half B
+    # everything downstream, which is why their tails leave the gap in opposite
+    # directions even though the two strands point the same way.
+    CA, CB = S[0], S[3]
+    LB2, LA2, LB1, LA1, LG, yTg = 86, 126, 166, 208, 252, 282
+    s.append(f'<text x="0" y="52" font-size="10.5" fill="{INK2}">'
+             f'Both halves run the same way — 3′ at the left, 5′ at the right — because '
+             f'both guides are antisense to mCherry, which runs the other way.</text>')
+    for y, lab, col in ((LB2, "Half B", CB), (LA2, "Half A", CA),
+                        (LB1, "Half B", CB), (LA1, "Half A", CA)):
+        s.append(f'<text x="0" y="{y+13}" font-size="10" fill="{col}" '
+                 f'font-weight="700">{lab}</text>')
+    s.append(f'<text x="0" y="{LG+13}" font-size="10" fill="{INK2}">both guides</text>')
 
-    yG = 158
-    s.append(_seg(40, yG, 350, 18, "guide", "guide A (antisense)"))
-    s.append(_seg(430, yG, 360, 18, "guide", "guide B (antisense)"))
-    s.append(_rungs(46, yG + 18, 384, yTg, 13, S[1], 1.3, 0))
-    s.append(_rungs(436, yG + 18, 784, yTg, 13, S[1], 1.3, 0))
+    # target
+    s.append(_seg(74, yTg, 316, 20, "siteA", "footprint of guide A"))
+    s.append(_seg(390, yTg, 54, 20, "gap", ""))
+    s.append(_seg(444, yTg, 316, 20, "siteB", "footprint of guide B"))
+    s.append(f'<text x="417" y="{yTg+36}" font-size="9.5" fill="{INK}" '
+             f'text-anchor="middle" font-weight="700">5-nt gap</text>')
+    s.append(f'<text x="768" y="{yTg+14}" font-size="10.5" fill="{INK2}">mCherry mRNA</text>')
+    s.append(f'<text x="768" y="{yTg+29}" font-size="9" fill="{INK2}">5′ → 3′</text>')
+
+    # guides, both antiparallel to the target
+    s.append(_seg(74, LG, 316, 18, "guide", "guide A"))
+    s.append(_seg(444, LG, 316, 18, "guide", "guide B"))
+    s.append(_rungs(80, LG + 18, 384, yTg, 12, S[1], 1.3, 0))
+    s.append(_rungs(450, LG + 18, 754, yTg, 12, S[1], 1.3, 0))
 
     # the two toeholds, stacked over the gap
-    yA1, yB1 = 122, 86
-    s.append(_seg(384, yA1, 60, 18, "linker", ""))
-    s.append(_seg(384, yB1, 60, 18, "linker", ""))
+    s.append(_seg(390, LA1, 50, 18, "linker", ""))
+    s.append(_seg(390, LB1, 54, 18, "linker", ""))
     for k in range(6):
-        x = 388 + (440 - 388) * (k + 0.5) / 6
-        s.append(f'<line x1="{x:.1f}" y1="{yB1+18}" x2="{x:.1f}" y2="{yA1}" '
-                 f'stroke="{S[2]}" stroke-width="2" opacity=".9"/>')
-    s.append(f'<path d="M388 {yA1+18} L392 {yG}" stroke="{S[2]}" stroke-width="2"/>')
-    s.append(f'<path d="M440 {yB1+18} C 452 118, 436 142, 432 {yG}" fill="none" '
-             f'stroke="{S[2]}" stroke-width="2"/>')
-    s.append(f'<text x="376" y="{yA1+28}" font-size="10" fill="{S[2]}" '
-             f'text-anchor="end" font-weight="700">the clamp — 6 bp</text>')
-    s.append(f'<line x1="380" y1="{yA1+24}" x2="398" y2="{yA1+12}" stroke="{S[2]}" '
-             f'stroke-width="1.2"/>')
+        x = 394 + (436 - 394) * (k + 0.5) / 6
+        s.append(f'<line x1="{x:.1f}" y1="{LB1+18}" x2="{x:.1f}" y2="{LA1}" '
+                 f'stroke="{S[2]}" stroke-width="2.2" opacity=".9"/>')
+    s.append(f'<text x="384" y="{LA1+13}" font-size="10" fill="{S[2]}" '
+             f'text-anchor="end" font-weight="700">the clamp, 6 bp</text>')
 
-    # the two tails, running outward from the gap
-    s.append(_seg(444, yA1, 346, 18, "reporter5", "sfGFP 5′ exon"))
-    s.append(_seg(344, yB1, 40, 18, "igs", "IGS"))
-    s.append(_seg(120, yB1, 224, 18, "rz3", "3′ exon ← ribozyme"))
-    s.append(f'<text x="0" y="{yA1+13}" font-size="10" fill="{INK2}">Half A</text>')
-    s.append(f'<text x="0" y="{yB1+13}" font-size="10" fill="{INK2}">Half B</text>')
+    # the tails, each on its own lane
+    s.append(_seg(120, LB2, 180, 18, "rz3", "3′ exon ← ribozyme"))
+    s.append(_seg(300, LB2, 44, 18, "igs", "IGS"))
+    s.append(_seg(486, LA2, 274, 18, "reporter5", "sfGFP 5′ exon"))
 
-    # P1 would form between the exon's 3' end and the IGS - a few nt apart
-    s.append(_scissors(470, yA1 - 16))
-    s.append(f'<text x="484" y="{yA1-8}" font-size="9.5" fill="{CRIT}" font-weight="700">'
-             f'3′ end of the exon = the splice site</text>')
-    s.append(f'<path d="M452 {yA1+4} C 478 76, 414 64, 382 {yB1-2}" fill="none" '
-             f'stroke="{S[3]}" stroke-width="2.2" stroke-dasharray="5 3"/>')
-    s.append(f'<text x="420" y="60" font-size="11" fill="#7a5600" font-weight="700" '
-             f'text-anchor="middle">P1</text>')
-    s.append(f'<text x="0" y="66" font-size="10.5" fill="#7a5600" font-weight="700">'
-             f'the clamp leaves the splice site a few nt from the IGS — that helix is P1</text>')
-    # 5'/3' end markers
-    for x, y, t, anc in ((36, yG+13, "3′", "end"), (394, yG+13, "5′", "start"),
-                         (426, yG+13, "3′", "end"), (794, yG+13, "5′", "start"),
-                         (794, yA1+13, "5′", "start"), (116, yB1+13, "3′", "end")):
-        s.append(f'<text x="{x}" y="{y}" font-size="9.5" fill="{INK2}" '
-                 f'text-anchor="{anc}" font-family="ui-monospace,Menlo,monospace">{t}</text>')
+    # connectors: each half is one continuous path, in its own colour
+    s.append(f'<path d="M390 {LG} L390 {LA1+18}" stroke="{CA}" stroke-width="2.4" '
+             f'fill="none"/>')
+    s.append(f'<path d="M440 {LA1} C 466 {LA1-14}, 470 {LA2+30}, 486 {LA2+18}" '
+             f'fill="none" stroke="{CA}" stroke-width="2.4"/>')
+    s.append(f'<path d="M344 {LB2+18} C 366 {LB2+30}, 378 {LB1-12}, 390 {LB1+4}" '
+             f'fill="none" stroke="{CB}" stroke-width="2.4"/>')
+    s.append(f'<path d="M444 {LB1+9} C 474 {LB1+9}, 476 {LG+2}, 450 {LG+4}" '
+             f'fill="none" stroke="{CB}" stroke-width="2.4"/>')
+
+    # 3' and 5' ends of each half
+    for x, y, t, anc, col in ((70, LG + 13, "3′", "end", CA),
+                              (764, LA2 + 13, "5′", "start", CA),
+                              (116, LB2 + 13, "3′", "end", CB),
+                              (764, LG + 13, "5′", "start", CB)):
+        s.append(f'<text x="{x}" y="{y}" font-size="10.5" fill="{col}" '
+                 f'text-anchor="{anc}" font-weight="700" '
+                 f'font-family="ui-monospace,Menlo,monospace">{t}</text>')
+
+    # P1 forms between the exon's 3' end and the IGS
+    s.append(_scissors(486, LA2 - 16))
+    s.append(f'<path d="M482 {LA2} C 450 {LB2+4}, 390 {LB2+4}, 346 {LB2+10}" '
+             f'fill="none" stroke="{CB}" stroke-width="2.2" stroke-dasharray="5 3"/>')
+    s.append(f'<text x="500" y="{LB2+13}" font-size="10.5" fill="#7a5600" '
+             f'font-weight="700">P1 forms here — the splice site (✂) meets the IGS</text>')
 
     # ---- band 2: the six pairs -------------------------------------------- #
-    x0, dx, yA2 = 300, 52, 256
+    x0, dx, yA2 = 300, 52, 364
     s.append(f'<line x1="0" y1="{yA2-16}" x2="{W}" y2="{yA2-16}" stroke="{GRID}" '
              f'stroke-width="1"/>')
     s.append(f'<text x="0" y="{yA2+18}" font-size="10.5" fill="{INK2}">Half A</text>')
