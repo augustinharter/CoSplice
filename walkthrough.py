@@ -1855,101 +1855,191 @@ def _scissors(x, y, color=CRIT):
 # --------------------------------------------------------------------------- #
 # The toehold, drawn base by base
 # --------------------------------------------------------------------------- #
+def _footprints(lengths=(50, 150, 300)):
+    """Where each guide length lands on mCherry.  Cheap: no folding."""
+    from sensors import build_srau
+    comp = {"A": "U", "U": "A", "G": "C", "C": "G"}
+    out, tgt = [], None
+    for L in lengths:
+        c = build_srau(L)
+        tgt = c.target
+        f = []
+        for half in (c.half_a, c.half_b):
+            g = next(s.seq for s in half if s.role == "guide")
+            r = "".join(comp[x] for x in reversed(g))
+            i = tgt.find(r)
+            f.append((i + 1, i + len(r)))
+        out.append((L, f[0], f[1]))
+    return len(tgt), out
+
+
 def svg_toehold(d):
-    """What the 6-nt toehold is, what it bridges, and whether it is paired."""
+    """What the 6-nt toehold is, what it bridges, and whether it is paired.
+
+    Band 1 is drawn in the idiom of Fig. 1A of the 2006 paper: the target mRNA
+    as a scaled line across the top with its coordinates, the antisense arms
+    below it at the positions they cover, and the construct itself at the
+    bottom -- with the toehold standing vertically, bridging the gap.
+    """
     topA = d["linkerA"]                       # 5'->3' on Half A
-    botB = d["linkerB"][::-1]                 # the partner base under each, 3'->5' on Half B
+    botB = d["linkerB"][::-1]                 # the partner under each, 3'->5' on Half B
     off = [z["p"] for z in d["OFF"]["toehold"]]
     on = [z["p"] for z in d["ON"]["toehold"]]
-    W, H = 900, 520
+    NT, FP = _footprints()
+    CA, CB = S[0], S[3]
+
+    W, H = 900, 700
+    def xN(n):                                # nucleotide -> x, to scale
+        return 92 + (n - 1) / (NT - 1) * 688
+
     s = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" '
-         f'aria-label="The 6-nt toehold is a reverse-complement pair of linkers, one on '
-         f'each half. It bridges the 5-nt gap between the two guide footprints on '
-         f'mCherry. Unpaired without mCherry, fully paired with it.">']
+         f'aria-label="A map of mCherry mRNA with the guide footprints below it and '
+         f'the sensor construct at the bottom. The 6-nt toehold stands vertically '
+         f'between the two halves, directly under the 5-nt gap between the two '
+         f'footprints.">']
     s.append(f'<text x="0" y="16" font-size="13" font-weight="700" fill="{INK}">'
              f'The toehold — the only piece of Half A that touches Half B directly</text>')
-    s.append(f'<text x="0" y="34" font-size="11.5" fill="{INK2}">It never touches mCherry. '
-             f'Its job is to close the 5-nt gap between the two guide footprints, so the '
-             f'exon end is delivered right next to the IGS.</text>')
+    s.append(f'<text x="0" y="34" font-size="11.5" fill="{INK2}">It never touches '
+             f'mCherry. Its job is to close the 5-nt gap between the two guide '
+             f'footprints, so the exon end is delivered right next to the IGS.</text>')
+    s.append(f'<text x="0" y="52" font-size="10.5" fill="{INK2}">Laid out like Fig. 1A '
+             f'of the 2006 paper: target on top, guides underneath at the positions '
+             f'they cover, the construct at the bottom — toehold standing upright.</text>')
 
-    # ---- band 1: where it sits ------------------------------------------- #
-    # Both guides are antisense to mCherry, so BOTH halves run the same way on
-    # screen: 3' at the left, 5' at the right, antiparallel to the target.  Each
-    # half gets its own lanes and its own colour, and is drawn as one continuous
-    # path.  Half A carries everything upstream of the splice site and Half B
-    # everything downstream, which is why their tails leave the gap in opposite
-    # directions even though the two strands point the same way.
-    CA, CB = S[0], S[3]
-    LB2, LA2, LB1, LA1, LG, yTg = 86, 126, 166, 208, 252, 282
-    s.append(f'<text x="0" y="52" font-size="10.5" fill="{INK2}">'
-             f'Both halves run the same way — 3′ at the left, 5′ at the right — because '
-             f'both guides are antisense to mCherry, which runs the other way.</text>')
-    for y, lab, col in ((LB2, "Half B", CB), (LA2, "Half A", CA),
-                        (LB1, "Half B", CB), (LA1, "Half A", CA)):
-        s.append(f'<text x="0" y="{y+13}" font-size="10" fill="{col}" '
-                 f'font-weight="700">{lab}</text>')
-    s.append(f'<text x="0" y="{LG+13}" font-size="10" fill="{INK2}">both guides</text>')
-
-    # target
-    s.append(_seg(74, yTg, 316, 20, "siteA", "footprint of guide A"))
-    s.append(_seg(390, yTg, 54, 20, "gap", ""))
-    s.append(_seg(444, yTg, 316, 20, "siteB", "footprint of guide B"))
-    s.append(f'<text x="417" y="{yTg+36}" font-size="9.5" fill="{INK}" '
+    # ---- the target ------------------------------------------------------- #
+    yT = 112
+    (_, (a0, a1), (b0, b1)) = FP[0]
+    s.append(f'<rect x="760" y="66" width="128" height="22" rx="4" fill="none" '
+             f'stroke="{INK}" stroke-width="1.2"/>')
+    s.append(f'<text x="824" y="81" font-size="11" font-weight="700" fill="{INK}" '
+             f'text-anchor="middle">mCherry mRNA</text>')
+    s.append(f'<circle cx="62" cy="{yT}" r="5" fill="{INK}"/>')
+    s.append(f'<line x1="62" y1="{yT}" x2="792" y2="{yT}" stroke="{INK}" '
+             f'stroke-width="2.6"/>')
+    s.append(f'<text x="796" y="{yT+4}" font-size="11" fill="{INK}" '
+             f'font-family="ui-monospace,Menlo,monospace">AAAAA</text>')
+    s.append(f'<text x="{xN(1):.0f}" y="{yT+17}" font-size="10.5" fill="{INK}" '
+             f'text-anchor="middle" font-weight="700">AUG</text>')
+    for n in (1, FP[2][1][0], FP[1][1][0], a0):
+        s.append(f'<line x1="{xN(n):.1f}" y1="{yT-6}" x2="{xN(n):.1f}" y2="{yT+6}" '
+                 f'stroke="{INK}" stroke-width="1.2"/>')
+    for n in (FP[0][2][1], FP[1][2][1], FP[2][2][1]):
+        s.append(f'<line x1="{xN(n):.1f}" y1="{yT-6}" x2="{xN(n):.1f}" y2="{yT+6}" '
+                 f'stroke="{INK}" stroke-width="1.2"/>')
+    for n in (a1, b0):
+        s.append(f'<line x1="{xN(n):.1f}" y1="{yT-6}" x2="{xN(n):.1f}" y2="{yT+6}" '
+                 f'stroke="{INK}" stroke-width="1.2"/>')
+    lab = [(FP[2][1][0], "mid"), (FP[1][1][0], "mid"), (a0, "mid"),
+           (FP[0][2][1], "mid"), (FP[1][2][1], "mid"), (FP[2][2][1], "mid")]
+    for n, _ in lab:
+        s.append(f'<text x="{xN(n):.1f}" y="{yT-11}" font-size="9.5" fill="{INK}" '
+                 f'text-anchor="middle">{n}</text>')
+    s.append(f'<text x="{xN(a1)-7:.1f}" y="{yT-11}" font-size="9.5" fill="{INK}" '
+             f'text-anchor="end">{a1}</text>')
+    s.append(f'<text x="{xN(b0)+7:.1f}" y="{yT-11}" font-size="9.5" fill="{INK}" '
+             f'text-anchor="start">{b0}</text>')
+    xg = (xN(a1) + xN(b0)) / 2
+    s.append(f'<text x="{xg:.1f}" y="{yT-30}" font-size="10" fill="{CRIT}" '
              f'text-anchor="middle" font-weight="700">5-nt gap</text>')
-    s.append(f'<text x="768" y="{yTg+14}" font-size="10.5" fill="{INK2}">mCherry mRNA</text>')
-    s.append(f'<text x="768" y="{yTg+29}" font-size="9" fill="{INK2}">5′ → 3′</text>')
+    s.append(f'<line x1="{xg:.1f}" y1="{yT-26}" x2="{xg:.1f}" y2="{yT-16}" '
+             f'stroke="{CRIT}" stroke-width="1.2"/>')
 
-    # guides, both antiparallel to the target
-    s.append(_seg(74, LG, 316, 18, "guide", "guide A"))
-    s.append(_seg(444, LG, 316, 18, "guide", "guide B"))
-    s.append(_rungs(80, LG + 18, 384, yTg, 12, S[1], 1.3, 0))
-    s.append(_rungs(450, LG + 18, 754, yTg, 12, S[1], 1.3, 0))
+    # ---- the guides, one lane per length ---------------------------------- #
+    s.append(f'<text x="0" y="{yT+34}" font-size="10" fill="{INK2}">guides, to '
+             f'scale — both run 3′→5′, left to right</text>')
+    lanes = {}
+    for i, (L, (p0, p1), (q0, q1)) in enumerate(FP):
+        y = yT + 50 + i * 34
+        lanes[L] = y
+        s.append(f'<text x="0" y="{y+4}" font-size="10.5" fill="{INK2}">{L} nt</text>')
+        for j, (u, v) in enumerate(((p0, p1), (q0, q1))):
+            s.append(f'<line x1="{xN(u):.1f}" y1="{y}" x2="{xN(v):.1f}" y2="{y}" '
+                     f'stroke="{INK}" stroke-width="2.4"/>')
+            # only the outer end of each arm is labelled: the two inner ends are
+            # 6 px apart at this scale and would collide.
+            if j == 0:
+                s.append(f'<text x="{xN(u)-4:.1f}" y="{y+3.5}" font-size="9.5" '
+                         f'fill="{INK2}" text-anchor="end" '
+                         f'font-family="ui-monospace,Menlo,monospace">3′</text>')
+            else:
+                s.append(f'<text x="{xN(v)+4:.1f}" y="{y+3.5}" font-size="9.5" '
+                         f'fill="{INK2}" text-anchor="start" '
+                         f'font-family="ui-monospace,Menlo,monospace">5′</text>')
+    s.append(f'<text x="{xN(FP[0][2][1])+28:.0f}" y="{lanes[FP[0][0]]+4}" '
+             f'font-size="10" fill="{CRIT}" font-weight="700">← the sensor Nina '
+             f'built</text>')
+    s.append(f'<text x="{xN(FP[2][2][1])+28:.0f}" y="{lanes[FP[2][0]]+4}" '
+             f'font-size="10" fill="{INK2}">longest tested</text>')
+    s.append(f'<text x="{(xN(FP[0][1][0])+xN(FP[0][1][1]))/2:.0f}" '
+             f'y="{lanes[FP[0][0]]-10}" font-size="10" fill="{S[1]}" '
+             f'font-weight="700" text-anchor="middle">guide A</text>')
+    s.append(f'<text x="{(xN(FP[0][2][0])+xN(FP[0][2][1]))/2:.0f}" '
+             f'y="{lanes[FP[0][0]]-10}" font-size="10" fill="{S[1]}" '
+             f'font-weight="700" text-anchor="middle">guide B</text>')
 
-    # the two toeholds, stacked over the gap
-    s.append(_seg(390, LA1, 50, 18, "linker", ""))
-    s.append(_seg(390, LB1, 54, 18, "linker", ""))
+    # ---- the construct, with the toehold standing up ---------------------- #
+    yC, cw, ch = 430, 26, 21
+    yTop = yC - 48 - 6 * ch                    # top letter's top edge
+    s.append(f'<line x1="{xg:.1f}" y1="{yT+8}" x2="{xg:.1f}" y2="{yTop-16:.1f}" '
+             f'stroke="{CRIT}" stroke-width="1" stroke-dasharray="3 4" opacity=".6"/>')
+    xA, xB = xg - 17, xg + 17
     for k in range(6):
-        x = 394 + (436 - 394) * (k + 0.5) / 6
-        s.append(f'<line x1="{x:.1f}" y1="{LB1+18}" x2="{x:.1f}" y2="{LA1}" '
-                 f'stroke="{S[2]}" stroke-width="2.2" opacity=".9"/>')
-    s.append(f'<text x="384" y="{LA1+13}" font-size="10" fill="{S[2]}" '
-             f'text-anchor="end" font-weight="700">the clamp, 6 bp</text>')
-
-    # the tails, each on its own lane
-    s.append(_seg(120, LB2, 180, 18, "rz3", "3′ exon ← ribozyme"))
-    s.append(_seg(300, LB2, 44, 18, "igs", "IGS"))
-    s.append(_seg(486, LA2, 274, 18, "reporter5", "sfGFP 5′ exon"))
-
-    # connectors: each half is one continuous path, in its own colour
-    s.append(f'<path d="M390 {LG} L390 {LA1+18}" stroke="{CA}" stroke-width="2.4" '
-             f'fill="none"/>')
-    s.append(f'<path d="M440 {LA1} C 466 {LA1-14}, 470 {LA2+30}, 486 {LA2+18}" '
-             f'fill="none" stroke="{CA}" stroke-width="2.4"/>')
-    s.append(f'<path d="M344 {LB2+18} C 366 {LB2+30}, 378 {LB1-12}, 390 {LB1+4}" '
-             f'fill="none" stroke="{CB}" stroke-width="2.4"/>')
-    s.append(f'<path d="M444 {LB1+9} C 474 {LB1+9}, 476 {LG+2}, 450 {LG+4}" '
-             f'fill="none" stroke="{CB}" stroke-width="2.4"/>')
-
-    # 3' and 5' ends of each half
-    for x, y, t, anc, col in ((70, LG + 13, "3′", "end", CA),
-                              (764, LA2 + 13, "5′", "start", CA),
-                              (116, LB2 + 13, "3′", "end", CB),
-                              (764, LG + 13, "5′", "start", CB)):
-        s.append(f'<text x="{x}" y="{y}" font-size="10.5" fill="{col}" '
+        y = yC - 48 - (k + 1) * ch
+        s.append(_nt(xA, y, topA[k], S[2], "#cdf5ec", w=cw, h=ch, fs=12))
+        s.append(_nt(xB, y, botB[k], S[2], "#cdf5ec", w=cw, h=ch, fs=12))
+        s.append(f'<line x1="{xA+cw/2:.1f}" y1="{y+ch/2:.1f}" x2="{xB-cw/2:.1f}" '
+                 f'y2="{y+ch/2:.1f}" stroke="{INK2}" stroke-width="1.8" opacity=".6"/>')
+    s.append(f'<text x="{xB+28:.0f}" y="{yC-48-3*ch+4:.0f}" font-size="10.5" '
+             f'fill="{S[2]}" font-weight="700">6 bp — the whole of the</text>')
+    s.append(f'<text x="{xB+28:.0f}" y="{yC-48-3*ch+18:.0f}" font-size="10.5" '
+             f'fill="{S[2]}" font-weight="700">Half A ↔ Half B contact</text>')
+    for x, t, y, anc, col in ((xA-cw/2-5, "5′", yC-48-ch+14, "end", CA),
+                              (xA-cw/2-5, "3′", yTop+14, "end", CA),
+                              (xB+cw/2+5, "3′", yC-48-ch+14, "start", CB),
+                              (xB+cw/2+5, "5′", yTop+14, "start", CB)):
+        s.append(f'<text x="{x:.1f}" y="{y:.0f}" font-size="9.5" fill="{col}" '
                  f'text-anchor="{anc}" font-weight="700" '
                  f'font-family="ui-monospace,Menlo,monospace">{t}</text>')
 
-    # P1 forms between the exon's 3' end and the IGS
-    s.append(_scissors(486, LA2 - 16))
-    s.append(f'<path d="M482 {LA2} C 450 {LB2+4}, 390 {LB2+4}, 346 {LB2+10}" '
-             f'fill="none" stroke="{CB}" stroke-width="2.2" stroke-dasharray="5 3"/>')
-    s.append(f'<text x="500" y="{LB2+13}" font-size="10.5" fill="#7a5600" '
-             f'font-weight="700">P1 forms here — the splice site (✂) meets the IGS</text>')
+    # the guides leave the top of each riser and run up to the footprints
+    s.append(f'<path d="M{xA:.1f} {yTop} C {xA:.1f} {yTop-18}, {xN(a1)-2:.1f} '
+             f'{yTop-14}, {xN(a1):.1f} {lanes[FP[2][0]]+8:.0f}" fill="none" '
+             f'stroke="{S[1]}" stroke-width="2"/>')
+    s.append(f'<path d="M{xB:.1f} {yTop} C {xB:.1f} {yTop-18}, {xN(b0)+2:.1f} '
+             f'{yTop-14}, {xN(b0):.1f} {lanes[FP[2][0]]+8:.0f}" fill="none" '
+             f'stroke="{S[1]}" stroke-width="2"/>')
 
-    # ---- band 2: the six pairs -------------------------------------------- #
-    x0, dx, yA2 = 300, 52, 364
-    s.append(f'<line x1="0" y1="{yA2-16}" x2="{W}" y2="{yA2-16}" stroke="{GRID}" '
+    # the tails leave the bottom of each riser
+    s.append(f'<path d="M{xA:.1f} {yC-48} L{xA:.1f} {yC-13} L{xA-14:.1f} {yC-13}" '
+             f'fill="none" stroke="{CA}" stroke-width="2.4"/>')
+    s.append(f'<path d="M{xB:.1f} {yC-48} L{xB:.1f} {yC-13} L{xB+14:.1f} {yC-13}" '
+             f'fill="none" stroke="{CB}" stroke-width="2.4"/>')
+    s.append(_seg(150, yC - 26, 244, 26, "reporter5", "sfGFP 5′ exon, 338 nt"))
+    s.append(f'<line x1="394" y1="{yC-13}" x2="{xA-14:.1f}" y2="{yC-13}" '
+             f'stroke="{CA}" stroke-width="2.4"/>')
+    s.append(f'<line x1="394" y1="{yC}" x2="394" y2="{yC+6}" stroke="{CRIT}" '
+             f'stroke-width="1.6"/>')
+    s.append(_scissors(406, yC + 12))
+    s.append(f'<text x="416" y="{yC+18}" font-size="9.5" fill="{CRIT}" '
+             f'text-anchor="start" font-weight="700">splice site</text>')
+    s.append(f'<line x1="{xB+14:.1f}" y1="{yC-13}" x2="474" y2="{yC-13}" '
+             f'stroke="{CB}" stroke-width="2.4"/>')
+    s.append(_seg(474, yC - 26, 40, 26, "igs", "IGS"))
+    s.append(_seg(514, yC - 26, 148, 26, "rz3", "ribozyme, 388 nt"))
+    s.append(_seg(662, yC - 26, 160, 26, "reporter3", "sfGFP 3′ exon, 392 nt"))
+    s.append(f'<text x="250" y="{yC+18}" font-size="11" fill="{CA}" '
+             f'text-anchor="middle" font-weight="700">Half A</text>')
+    s.append(f'<text x="680" y="{yC+18}" font-size="11" fill="{CB}" '
+             f'text-anchor="middle" font-weight="700">Half B</text>')
+    s.append(f'<text x="0" y="{yC+18}" font-size="10" fill="{INK2}">the sensor</text>')
+
+    # ---- band 2: the six pairs, and whether they are made ------------------ #
+    x0, dx, yA2 = 300, 52, yC + 68
+    s.append(f'<line x1="0" y1="{yA2-20}" x2="{W}" y2="{yA2-20}" stroke="{GRID}" '
              f'stroke-width="1"/>')
+    s.append(f'<text x="0" y="{yA2-4}" font-size="11" font-weight="700" fill="{INK}">'
+             f'Are those six pairs actually made?</text>')
+    yA2 += 16
     s.append(f'<text x="0" y="{yA2+18}" font-size="10.5" fill="{INK2}">Half A</text>')
     s.append(f'<text x="0" y="{yA2+32}" font-size="9.5" fill="{INK2}">3′ end of toehold</text>')
     s.append(f'<text x="0" y="{yA2+96}" font-size="10.5" fill="{INK2}">Half B</text>')
@@ -1966,14 +2056,13 @@ def svg_toehold(d):
                  f'stroke-width="2.2" opacity=".55"/>')
     s.append(f'<text x="{x0+5*dx+44}" y="{yA2+54}" font-size="10.5" fill="{INK2}">'
              f'six Watson–Crick pairs</text>')
-    # probability rows
-    for row, (lab, vals, tint) in enumerate((
+    for row, (lab2, vals, tint) in enumerate((
             ("no mCherry", off, "#f7f8f9"), ("with mCherry", on, "#eef5fe"))):
         y = yA2 + 108 + row * 30
         s.append(f'<rect x="{x0-dx/2-4}" y="{y}" width="{6*dx+8}" height="24" rx="5" '
                  f'fill="{tint}"/>')
         s.append(f'<text x="{x0-dx/2-14}" y="{y+16}" font-size="10.5" fill="{INK2}" '
-                 f'text-anchor="end">{lab}</text>')
+                 f'text-anchor="end">{lab2}</text>')
         for k, p in enumerate(vals):
             s.append(f'<text x="{x0+k*dx}" y="{y+16}" font-size="11" '
                      f'font-weight="700" fill="{_pcol(p)}" text-anchor="middle" '
