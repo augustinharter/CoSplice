@@ -1465,7 +1465,8 @@ TOC = [("papers", "0 · The three papers"), ("rules", "1 · Design rules"),
        ("dose", "4 · The hypothesis"), ("model", "4b · RENDR's model"),
        ("sweep", "5 · The 50–300 nt test"),
        ("folding", "6 · Can we trust the folds?"),
-       ("left", "7 · What's left"), ("sources", "Sources")]
+       ("rhofold", "7 · A 3D check"),
+       ("left", "8 · What's left"), ("sources", "Sources")]
 
 
 def build():
@@ -1500,13 +1501,26 @@ def build():
     cp = json.load(open("results/cryptic_p1.json"))
     pc = json.load(open("results/p1_context.json"))
     w = json.load(open("results/p1_why.json"))
+    rf = p4 = ctrl = None
+    if os.path.exists("results/rhofold/compare.json"):
+        rf = json.load(open("results/rhofold/compare.json"))
+        if os.path.exists("results/rhofold/compare_p4p6.json"):
+            p4 = json.load(open("results/rhofold/compare_p4p6.json"))
+        if os.path.exists("results/rhofold/control.json"):
+            ctrl = json.load(open("results/rhofold/control.json"))
     legacy = None
     if os.path.exists("results/sensors_legacy_order.pkl"):
         legacy = pickle.load(open("results/sensors_legacy_order.pkl", "rb"))
     toc = " ".join(f'<a href="#{i}">{E(t)}</a>' for i, t in TOC)
+    viewer_css = viewer_js = ""
+    if rf:
+        import structure_3d as s3
+        viewer_css = s3.CSS_3D
+        viewer_js = "<script>" + s3.load_3dmol() + "</script>"
     body = "".join([
         sec_papers(), sec_rules(), sec_sequences(sensors), sec_geometry(sensors),
         sec_dose(), sec_model(model), sec_sweep(pd, ps, sw), sec_folding(d, cf, hc, swap, cp, pc, w, legacy),
+        (sec_rhofold(rf, p4, ctrl) if rf else ""),
         sec_whats_left(sw, rt), sec_sources()])
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -1514,10 +1528,11 @@ def build():
 <title>Split ribozyme RNA sensors — where SRau50 fits</title>
 <style>{CSS}
 {role_css()}
+{viewer_css}
 nav.toc{{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:0 0 28px}}
 nav.toc a{{color:#1757ac;text-decoration:none;border-bottom:1px solid transparent}}
 nav.toc a:hover{{border-bottom-color:#1757ac}}
-</style></head><body><div class="page">
+</style>{viewer_js}</head><body><div class="page">
 <h1>Split ribozyme RNA sensors — where SRau50 fits</h1>
 <p class="sub">Nina's sensor <b>SRau50</b> should detect <b>mCherry mRNA</b> and light up
 <b>sfGFP</b>. It doesn't — at any guide length from 50 to 300 nt. This page works
@@ -1807,6 +1822,168 @@ asymmetry is withdrawn.<br><br>
 Practical rule if you use this yourself: <b>put the target strand between the two
 halves</b>, and check that the structure it returns actually contains the interactions
 your design depends on, rather than trusting the energy number.</div>"""
+
+
+def fig_rhofold_dev(rf, p4):
+    """How far the prediction drifts, nucleotide by nucleotide."""
+    pr = {int(k): v for k, v in rf["per_residue"].items()}
+    xs = sorted(pr)
+    ys = [pr[x] for x in xs]
+    fig, ax = plt.subplots(figsize=(8.8, 3.1))
+    # one bad nucleotide lands 800 A away; clipping keeps the plot readable and
+    # the off-scale points are drawn on the ceiling as markers.
+    top = min(max(max(ys), 20) * 1.04, 60.0)
+    for lo, hi, c in ((0, 4, "#00b894"), (4, 8, "#f2a600"),
+                      (8, 16, "#f47230"), (16, top, "#ec4647")):
+        ax.axhspan(lo, hi, color=c, alpha=.09, zorder=0)
+    ys_c = [min(y, top) for y in ys]
+    ax.plot(xs, ys_c, lw=1.2, color=INK2, zorder=3,
+            label="whole ribozyme, 387 nt")
+    offs = [(x, y) for x, y in zip(xs, ys) if y > top]
+    if offs:
+        ax.plot([x for x, _ in offs], [top] * len(offs), "^", ms=4.5,
+                color=CRIT, zorder=5, clip_on=False)
+        ax.annotate(f"{len(offs)} nucleotides off the scale (up to "
+                    f"{max(y for _, y in offs):.0f} Å)",
+                    xy=(0.5, 1.04), xycoords="axes fraction", ha="center",
+                    fontsize=9, color=CRIT)
+    if p4:
+        p4r = {int(k): v for k, v in p4["per_residue"].items()}
+        xs4 = sorted(p4r)
+        ax.plot(xs4, [p4r[x] for x in xs4], lw=2.0, color=S[0], zorder=4,
+                label="P4–P6 domain folded on its own, 155 nt")
+        ax.axvspan(min(xs4), max(xs4), color=S[0], alpha=.06, zorder=0)
+    ax.set_xlabel("position in the intron (canonical numbering)")
+    ax.set_ylabel("distance from the\nreal nucleotide (Å)")
+    ax.set_xlim(min(xs), max(xs))
+    ax.set_ylim(0, top)
+    ax.legend(frameon=False, fontsize=9, loc="upper center",
+              bbox_to_anchor=(0.5, -0.30), ncol=2)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    ax.spines["bottom"].set_color(AXIS)
+    ax.spines["left"].set_color(AXIS)
+    ax.tick_params(colors=INK2, labelsize=9)
+    ax.grid(axis="y", color=GRID, lw=.7, zorder=1)
+    ax.set_axisbelow(True)
+    fig.tight_layout()
+    return fig_to_img(fig, "per-nucleotide deviation of the RhoFold prediction")
+
+
+def sec_rhofold(rf, p4, ctrl):
+    """Step 8 — an independent check, in three dimensions."""
+    import structure_3d as s3
+    pr = {int(k): v for k, v in rf["per_residue"].items()}
+    pl = {int(k): v for k, v in rf.get("plddt", {}).items()}
+    extra = None
+    if p4 and os.path.exists("results/rhofold/pred_fit_p4p6.pdb"):
+        extra = {"pdb": open("results/rhofold/pred_fit_p4p6.pdb").read(),
+                 "dev": {int(k): v for k, v in p4["per_residue"].items()},
+                 "label": "P4–P6 domain alone"}
+    view = s3.build_compare_view(open("results/rhofold/cryoem.pdb").read(),
+                                 open("results/rhofold/pred_fit.pdb").read(),
+                                 pr, pl, extra=extra)
+    ss, ss4 = rf.get("ss", {}), (p4 or {}).get("ss", {})
+
+    def srow(lab, r, cls=""):
+        tm = r["tm_score"]
+        v = ("ok" if tm >= 0.45 else "bad")
+        return (f"<tr class='{cls}'><td>{E(lab)}</td>"
+                f"<td class='num'>{r['n_residues']}</td>"
+                f"<td class='num {v}'>{tm:.2f}</td>"
+                f"<td class='num'>{r['rmsd_all']:.1f}</td>"
+                f"<td class='num'>{r['frac_within_5A']*100:.0f}%</td>"
+                f"<td class='num'>{r['n_unplaced']}</td>"
+                f"<td class='num'>{r.get('plddt_mean', float('nan')):.2f}</td></tr>")
+
+    rows = srow("the whole ribozyme", rf, "hi")
+    if p4:
+        rows += srow("just the P4–P6 domain", p4)
+    if ctrl:
+        rows += (f"<tr><td>control: a 88-nt riboswitch (3OWZ), "
+                 f"the same pipeline</td><td class='num'>{ctrl['n']}</td>"
+                 f"<td class='num m'>—</td><td class='num m'>—</td>"
+                 f"<td class='num m'>—</td><td class='num'>{ctrl['unplaced']}</td>"
+                 f"<td class='num ok'>{ctrl['plddt']:.2f}</td></tr>")
+
+    return f"""
+<section id="rhofold">
+<div class="step">Step 7</div>
+<h2>An independent check, in three dimensions</h2>
+<p class="lead">Everything above is <b>secondary</b> structure — which base pairs which.
+That is all ViennaRNA models, and it is exactly where it turned out to be unreliable.
+So here is a check of a different kind: give the bare ribozyme to <b>RhoFold+</b>, a
+deep-learning model that predicts RNA in <b>three</b> dimensions, and lay its answer
+over the cryo-EM structure.</p>
+
+<p>Input: the {rf['n_residues']} nucleotides of the intron that 7EZ0 actually resolves
+(canonical {rf['span'][0]}–{rf['span'][1]}) — sequence only, no alignment, no template,
+nothing from the structure. The prediction is then superposed on the real chain and
+every nucleotide measured.</p>
+
+<div class="cmp" style="grid-template-columns:1fr 1fr 1fr">
+  <div class="card" style="border-color:{S[0]}">
+    <div class="big" style="color:{S[0]}">{ss['tp']}/{ss['n_exp']}</div>
+    <p class="m"><b>base pairs found.</b> The flat, 2D answer is nearly right —
+    {ss['recall']*100:.0f}% of the cryo-EM pairs recovered.</p></div>
+  <div class="card" style="border-color:{CRIT}">
+    <div class="big" style="color:{CRIT}">{rf['tm_score']:.2f}</div>
+    <p class="m"><b>TM-score.</b> Above 0.45 means the overall 3D fold is right.
+    This is not: the shape is wrong.</p></div>
+  <div class="card" style="border-color:{CRIT}">
+    <div class="big" style="color:{CRIT}">{rf['n_unplaced']}</div>
+    <p class="m"><b>nucleotides it could not place at all</b> — flung metres (in
+    model units) from the chain they belong to.</p></div>
+</div>
+
+<p><b>Read that again, because it is the same lesson as the rest of this document.</b>
+The model gets the <i>pairing</i> almost perfectly and the <i>architecture</i> not at
+all. Base pairing is the easy part.</p>
+
+{view}
+
+<p><b>Is the pipeline at fault, or the molecule?</b> Two controls say the molecule —
+specifically its size.</p>
+
+<table class="t"><thead><tr><th>prediction</th><th class="num">nt</th>
+<th class="num">TM-score</th><th class="num">RMSD Å</th><th class="num">within 5 Å</th>
+<th class="num">unplaced</th><th class="num">its own confidence</th></tr></thead>
+<tbody>{rows}</tbody></table>
+<p class="m" style="margin-top:6px">“Its own confidence” is RhoFold's pLDDT, which it
+reports without seeing any answer. At {rf.get('plddt_mean', 0):.2f} for the whole
+ribozyme it is telling you plainly that it failed.</p>
+
+<p>Fold <b>P4–P6 alone</b> — the classic independently-folding domain of this very
+intron, {p4['n_residues'] if p4 else 0} nt — and the same software, same weights, same
+settings, gets it right: TM-score <b>{p4['tm_score']:.2f}</b>, RMSD
+<b>{p4['rmsd_all']:.1f} Å</b>, {p4['frac_within_5A']*100:.0f}% of nucleotides within
+5 Å, nothing unplaced. An 88-nt riboswitch from RhoFold's own examples comes out clean
+too. The method works; it falls over on the 387-nt whole.</p>
+
+<figure>{fig_rhofold_dev(rf, p4)}
+<figcaption>Every nucleotide, in order along the intron, and how far it ends up from
+the real one. Grey = the whole ribozyme folded at once. Blue = the same stretch when
+P4–P6 is folded on its own. Green band is under 4 Å, about one nucleotide's width.
+</figcaption></figure>
+
+<div class="key"><b>What this adds to the case.</b> A state-of-the-art 3D model,
+trained on real structures, reproduces this ribozyme's base pairs and still cannot
+assemble them into the right machine. The part of the molecule that <b>does the
+chemistry</b> is the part no model here predicts. That is the same boundary the
+ViennaRNA work ran into, found independently: <b>pairing is tractable, architecture is
+not</b> — so a sensor that fails for architectural or catalytic reasons will not show
+up in any of these numbers, SRau50 included.</div>
+
+<div class="note"><b>Caveats, plainly.</b> RhoFold was run in <b>single-sequence</b>
+mode: its full pipeline builds a multiple alignment by BLASTing nt and RNAcentral,
+which are tens of gigabytes and not available here, and an alignment would likely
+improve the result. The prediction was also not Amber-relaxed (OpenMM is not
+installed), which affects local geometry but not the global fold measured here. And
+387 nt is at the long end of what any RNA 3D predictor handles today. None of that
+changes the comparison between the whole and the domain, which used identical
+settings.</div>
+</section>
+"""
 
 
 def sec_whats_left(sw, rt=None):

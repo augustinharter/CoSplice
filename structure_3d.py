@@ -320,6 +320,183 @@ def build_views():
     return views, d
 
 
+
+# --------------------------------------------------------------------------- #
+# RhoFold+ prediction vs cryo-EM: two models in one viewer
+# --------------------------------------------------------------------------- #
+CMP_TMPL = """
+<div class="v3d">
+  <div class="v3dhead"><b>{title}</b> <span class="v3dhint">drag to rotate · scroll to zoom</span></div>
+  <div id="{vid}" class="v3dbox" style="height:440px"><div class="v3dwait">Loading 3D view…<br><span>needs JavaScript and WebGL</span></div></div>
+  <div class="v3dbtns">{buttons}<button class="v3dbtn v3dreload" data-v="{vid}" data-act="reload" title="rebuild this 3D view">&#10227; reload</button></div>
+  <div class="v3dlegend">{legend}</div>
+</div>
+<script>
+(function(){{
+  var PDB_A = `{pdb_a}`;          // cryo-EM, 7EZ0 chain N
+  var PDB_B = `{pdb_b}`;          // RhoFold+, superposed on it
+  var PDB_C = `{pdb_c}`;          // optional: a second prediction (a domain alone)
+  var MODES = {modes};
+  var el = document.getElementById("{vid}");
+  var v = null, mode = "{default_mode}", dead = false;
+
+  function fail(msg){{
+    dead = true;
+    el.innerHTML = '<div class="v3dfail"><b>3D view could not start here.</b><br>' +
+      msg + '<br>This needs WebGL — try opening the file in a desktop browser ' +
+      '(Chrome/Firefox/Safari) rather than a preview pane.</div>';
+  }}
+
+  function paint(){{
+    if (!v) return;
+    var m = MODES[mode]; if (!m) return;
+    v.setStyle({{}}, {{}});                       // clear both models
+    (m.base||[]).forEach(function(b){{
+      v.setStyle({{model:b.model}},
+        {{cartoon:{{style:"trace", color:b.color, thickness:b.thick||1.0,
+                   opacity:(b.opacity===undefined?1.0:b.opacity)}}}});
+    }});
+    (m.paint||[]).forEach(function(p){{
+      if (!p.resi || !p.resi.length) return;
+      v.addStyle({{model:p.model, resi:p.resi}},
+        {{cartoon:{{style:"trace", color:p.color, thickness:p.thick||2.0}}}});
+    }});
+    v.render();
+    var bs = document.querySelectorAll("[data-v='{vid}']");
+    for (var i=0;i<bs.length;i++) bs[i].classList.toggle("on", bs[i].dataset.mode===mode);
+  }}
+
+  function init(){{
+    if (v || dead) return;
+    if (!window.$3Dmol || !window.$3Dmol.createViewer) {{
+      fail("The 3Dmol viewer library did not load."); return;
+    }}
+    try {{
+      var c = document.createElement("canvas");
+      if (!(c.getContext("webgl") || c.getContext("experimental-webgl"))) {{
+        fail("WebGL is not available in this browser/view."); return;
+      }}
+      el.innerHTML = "";
+      v = $3Dmol.createViewer(el, {{backgroundColor:"white"}});
+      v.addModel(PDB_A, "pdb");
+      v.addModel(PDB_B, "pdb");
+      if (PDB_C) v.addModel(PDB_C, "pdb");
+      window.{vid}_v = v;
+      paint();
+      v.zoomTo(); v.zoom(1.2); v.render();
+      setTimeout(function(){{ try {{ v.resize(); v.zoomTo(); v.zoom(1.2); v.render(); }} catch(e){{}} }}, 120);
+    }} catch(e) {{ fail(String(e && e.message || e)); }}
+  }}
+
+  function setMode(name){{ mode = name; init(); paint(); }}
+  function reload(){{
+    try {{ if (v) v.clear(); }} catch(e) {{}}
+    v = null; dead = false; el.innerHTML = "";
+    init();
+    if (v) setTimeout(function(){{ try {{ v.resize(); v.zoomTo(); v.zoom(1.2); v.render(); }} catch(e){{}} }}, 120);
+  }}
+  var btns = document.querySelectorAll("[data-v='{vid}']");
+  for (var i=0;i<btns.length;i++) {{
+    (function(btn){{
+      btn.addEventListener("click", function(ev){{
+        ev.preventDefault();
+        if (btn.dataset.act === "reload") reload(); else setMode(btn.dataset.mode);
+      }});
+    }})(btns[i]);
+  }}
+  if ("IntersectionObserver" in window) {{
+    var io = new IntersectionObserver(function(entries){{
+      entries.forEach(function(e){{ if (e.isIntersecting) {{ io.disconnect(); init(); }} }});
+    }}, {{rootMargin:"300px"}});
+    io.observe(el);
+  }} else {{
+    if (document.readyState === "complete") init();
+    else window.addEventListener("load", init);
+  }}
+  window.addEventListener("resize", function(){{
+    if (v) {{ try {{ v.resize(); v.render(); }} catch(e){{}} }}
+  }});
+}})();
+</script>
+"""
+
+
+def _bucket(d, edges, colors):
+    """Group {resi: value} into colour bands."""
+    out = [[] for _ in colors]
+    for k, val in d.items():
+        b = len(edges)
+        for i, e in enumerate(edges):
+            if val < e:
+                b = i
+                break
+        out[b].append(int(k))
+    return [{"resi": sorted(r), "color": c} for r, c in zip(out, colors) if r]
+
+
+def build_compare_view(cryo_pdb, pred_pdb, dev, plddt=None, vid="v3dcmp",
+                       extra=None):
+    """One viewer holding the cryo-EM chain and the superposed RhoFold+ model.
+
+    dev    {canonical residue: deviation in Angstrom after superposition}
+    plddt  {canonical residue: RhoFold's own confidence, 0-1 or 0-100}
+    """
+    import json
+
+    DEV_EDGES = [4.0, 8.0, 16.0]
+    DEV_COLS = ["#00b894", "#f2a600", "#f47230", "#ec4647"]
+    bands = _bucket(dev, DEV_EDGES, DEV_COLS)
+
+    pl = None
+    if plddt:
+        sc = 100.0 if max(plddt.values()) > 1.5 else 1.0
+        pl = _bucket({k: v / sc for k, v in plddt.items()},
+                     [0.5, 0.7, 0.85], ["#ec4647", "#f47230", "#f2a600", "#00b894"])
+
+    faint = {"model": 0, "color": "#dfe3e8", "thick": 0.9, "opacity": 0.55}
+    modes = {
+        "dev": {"base": [faint, {"model": 1, "color": "#c9ced4", "thick": 1.4}],
+                "paint": [dict(model=1, **b) for b in bands]},
+        "both": {"base": [{"model": 0, "color": "#257de0", "thick": 1.7},
+                          {"model": 1, "color": "#f47230", "thick": 1.7}]},
+        "cryo": {"base": [{"model": 0, "color": "#257de0", "thick": 2.0}]},
+        "pred": {"base": [{"model": 1, "color": "#f47230", "thick": 2.0}]},
+    }
+    if pl:
+        modes["plddt"] = {"base": [{"model": 1, "color": "#c9ced4", "thick": 1.4}],
+                          "paint": [dict(model=1, **b) for b in pl]}
+    if extra:
+        eb = _bucket(extra["dev"], DEV_EDGES, DEV_COLS)
+        modes["extra"] = {
+            "base": [faint, {"model": 2, "color": "#c9ced4", "thick": 1.4}],
+            "paint": [dict(model=2, **b) for b in eb]}
+    buttons = (_btn(vid, "dev", "whole ribozyme, by error")
+               + (_btn(vid, "extra", extra["label"]) if extra else "")
+               + (_btn(vid, "plddt", "colour by confidence") if pl else "")
+               + _btn(vid, "both", "both structures")
+               + _btn(vid, "cryo", "cryo-EM only")
+               + _btn(vid, "pred", "prediction only"))
+
+    legend = ('<b>colour by error</b> — how far each nucleotide of the prediction '
+              'ends up from the real one, after best-fit superposition: '
+              '<span style="color:#00b894">█</span> under 4 Å '
+              '<span style="color:#f2a600">█</span> 4–8 Å '
+              '<span style="color:#f47230">█</span> 8–16 Å '
+              '<span style="color:#ec4647">█</span> over 16 Å. '
+              'Grey ghost = the cryo-EM chain; the handful of nucleotides the '
+              'model threw hundreds of angstrom away are left out of the '
+              'picture, or it would zoom out to nothing. '
+              '<b>both structures</b> — '
+              '<span style="color:#257de0">█</span> cryo-EM, '
+              '<span style="color:#f47230">█</span> RhoFold+.')
+    return CMP_TMPL.format(
+        title="RhoFold+ prediction vs the cryo-EM ribozyme, superposed",
+        vid=vid, pdb_a=cryo_pdb, pdb_b=pred_pdb,
+        pdb_c=(extra["pdb"] if extra else ""),
+        modes=json.dumps(modes), default_mode="dev",
+        buttons=buttons, legend=legend)
+
+
 CSS_3D = """
 .v3d{border:1px solid #e6e8eb;border-radius:7px;padding:9px 11px;margin:10px 0;background:#fff}
 .v3dhead{font-size:13.5px;margin-bottom:6px}
